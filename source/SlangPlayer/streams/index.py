@@ -1,0 +1,264 @@
+"""The music library: an index of chosen folders, kept in the app's data folder.
+
+Scanning runs on its own thread and only opens files that are new or changed.
+"""
+
+import json
+import os
+import re
+import threading
+import time
+
+from . import tags
+from .library import extension, natural
+
+MUSIC = {"mp3", "mp2", "aac", "m4a", "m4b", "mp4", "ogg", "oga", "opus", "flac", "wav", "wma",
+         "aif", "aiff", "ape", "wv", "tta", "mka"}
+UNKNOWN = "Unknown artist"
+
+
+def inside(path, folder):
+    return path == folder or path.startswith(folder.rstrip("/\\") + os.sep)
+
+
+def _number(text):
+    m = re.match(r"\s*(\d+)", text or "")
+    return int(m[1]) if m else 0
+
+
+def describe(path):
+    """One index entry: tags first, then what the file and folder names suggest."""
+    found = tags.read(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    title, artist, number = found.get("title"), found.get("artist"), _number(found.get("track"))
+    if not title:
+        # "03 - Song", "3. Song" and "03 Song" start with a number; "99 Luftballons" does not.
+        m = re.match(r"(?:(\d{1,3})\s*[-._]\s*|(0\d)\s+)(?=\S)(.+)", stem)
+        title = m[3] if m else stem
+        number = number or (int(m[1] or m[2]) if m else 0)
+        if not artist and title.count(" - ") == 1:
+            artist, title = title.split(" - ")
+        title = title.replace("_", " ").strip() or stem
+    return {"t": title, "a": artist or "", "b": found.get("album") or "",
+            "l": found.get("albumartist") or "", "n": number, "c": _number(found.get("disc")),
+            "g": re.split(r"\s*[;/]\s+|;", found.get("genre") or "")[0]}
+
+
+class Index:
+    def __init__(self, folder):
+        self.path = os.path.join(folder, "library.json")
+        self.folders = []
+        self.entries = {}           # file path -> entry
+        self.done = 0               # files looked at in this scan
+        self.thread = None
+        self.stop = threading.Event()
+        self.result = None
+        self.again = False
+        self.made = {}              # lists already worked out from these entries
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                saved = json.load(f)
+            self.folders = [str(p) for p in saved["folders"]]
+            self.entries = {p: e for p, e in saved["tracks"].items()
+                            if all(k in e for k in "tablncgms")}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            print(f"library index: {e}", flush=True)    # it can always be made again
+
+    # -- scanning ----------------------------------------------------------
+
+    @property
+    def scanning(self):
+        return self.thread is not None
+
+    def scan(self):
+        if self.thread:
+            self.again = True
+            self.stop.set()
+            return
+        self.done, self.result = 0, None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(
+            target=self._scan, args=(list(self.folders), self.entries, self.stop), daemon=True)
+        self.thread.start()
+
+    def _scan(self, folders, old, stop):
+        new = {}
+
+        def keep(folder):
+            new.update((p, e) for p, e in old.items() if inside(p, folder))
+
+        try:
+            todo = list(reversed(folders))
+            while todo and not stop.is_set():
+                folder = todo.pop()
+                try:
+                    with os.scandir(folder) as found:
+                        found = sorted(found, key=lambda e: e.name)
+                except OSError as e:
+                    print(f"scan: {e}", flush=True)
+                    if not os.path.isdir(folder) and folder not in folders:
+                        continue    # deleted while scanning
+                    keep(folder)    # a card that is not in: its music may come back
+                    continue
+                for e in found:
+                    if stop.is_set():
+                        break
+                    if e.name.startswith("."):
+                        continue
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            todo.append(e.path)
+                            continue
+                        if extension(e.name) not in MUSIC:
+                            continue
+                        info = e.stat()
+                    except OSError:
+                        continue
+                    was = old.get(e.path)
+                    stamp = int(info.st_mtime), info.st_size
+                    if not was or (was["m"], was["s"]) != stamp:
+                        was = {**describe(e.path), "m": stamp[0], "s": stamp[1]}
+                        time.sleep(0.001)       # let the screen and buttons have a turn
+                    new[e.path] = was
+                    self.done += 1
+            if stop.is_set():
+                new = {**old, **new}
+        except Exception as e:      # a scan must never leave the app stuck on "Scanning"
+            print(f"scan failed: {e!r}", flush=True)
+            new = {**old, **new}
+        self.result = new
+
+    def poll(self):
+        """Take over a finished scan. Returns True if the library changed."""
+        if not self.thread or self.thread.is_alive():
+            return False
+        self.thread = None
+        new = {p: e for p, e in (self.result or {}).items()
+               if any(inside(p, f) for f in self.folders)}
+        changed = new != self.entries
+        self.entries = new
+        if changed:
+            self.made = {}
+            self.save()
+        if self.again:
+            self.again = False
+            self.scan()
+        return True
+
+    def close(self):
+        if self.thread:
+            self.again = False
+            self.stop.set()
+            self.thread.join(3)
+            self.poll()
+
+    def save(self):
+        temp = self.path + ".new"
+        try:
+            with open(temp, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"folders": self.folders, "tracks": self.entries},
+                                   ensure_ascii=False, separators=(",", ":")))
+            os.replace(temp, self.path)
+        except (OSError, ValueError) as e:
+            print(f"library index not saved: {e}", flush=True)
+
+    def add_folder(self, path):
+        """Returns False if the folder is already covered."""
+        if any(inside(path, f) for f in self.folders):
+            return False
+        self.folders = sorted([f for f in self.folders if not inside(f, path)] + [path])
+        self.save()
+        self.scan()
+        return True
+
+    def remove_folder(self, path):
+        self.folders = [f for f in self.folders if f != path]
+        self.entries = {p: e for p, e in self.entries.items()
+                        if any(inside(p, f) for f in self.folders)}
+        self.made = {}
+        self.save()
+        if self.thread:
+            self.scan()
+
+    # -- lists -------------------------------------------------------------
+
+    def _make(self, key, build):
+        if key not in self.made:
+            self.made[key] = build()
+        return self.made[key]
+
+    def _tracks(self, pairs):
+        return [{"name": e["t"], "url": p, "local": True, "artist": e["a"], "album": e["b"]}
+                for p, e in pairs]
+
+    def songs(self):
+        return self._make("songs", lambda: self._tracks(
+            sorted(self.entries.items(), key=lambda x: natural(x[1]["t"]))))
+
+    def _album_map(self):
+        """Album key -> its (path, entry) pairs, in playing order."""
+        def build():
+            albums = {}
+            for p, e in self.entries.items():
+                # Without an album artist, the folder tells same-named albums apart.
+                where = e["l"].lower() if e["l"] else os.path.dirname(p)
+                name = e["b"] or os.path.basename(os.path.dirname(p)) or "Unknown album"
+                albums.setdefault((name.lower(), where), [name, []])[1].append((p, e))
+            for _name, pairs in albums.values():
+                pairs.sort(key=lambda x: (x[1]["c"], x[1]["n"] or 9999, natural(x[0])))
+            return albums
+        return self._make("album map", build)
+
+    def albums(self, artist=None):
+        """Rows of {"name", "artist", "path", "key"}."""
+        def build():
+            rows = []
+            for key, (name, pairs) in self._album_map().items():
+                names = {e["l"] or e["a"] or UNKNOWN for _p, e in pairs}
+                if artist is None or artist in names:
+                    rows.append({"name": name, "path": pairs[0][0], "key": key,
+                                 "artist": names.pop() if len(names) == 1 else "Various artists"})
+            return sorted(rows, key=lambda r: (natural(r["name"]), natural(r["artist"])))
+        return self._make(("albums", artist), build)
+
+    def album(self, key):
+        return self._tracks(self._album_map().get(key, ["", []])[1])
+
+    def _groups(self, kind, value):
+        def build():
+            count = {}
+            for e in self.entries.values():
+                name = value(e)
+                if name:
+                    count[name] = count.get(name, 0) + 1
+            return sorted(count.items(), key=lambda x: natural(x[0]))
+        return self._make(kind, build)
+
+    def artists(self):
+        return self._groups("artists", lambda e: e["l"] or e["a"] or UNKNOWN)
+
+    def genres(self):
+        return self._groups("genres", lambda e: e["g"])
+
+    def _where(self, test):
+        return self._tracks(sorted(
+            ((p, e) for p, e in self.entries.items() if test(p, e)),
+            key=lambda x: (natural(x[1]["l"] or x[1]["a"]), natural(x[1]["b"]), x[1]["c"],
+                           x[1]["n"] or 9999, natural(x[1]["t"]))))
+
+    def by_artist(self, name):
+        return self._where(lambda p, e: (e["l"] or e["a"] or UNKNOWN) == name)
+
+    def by_genre(self, name):
+        return self._where(lambda p, e: e["g"] == name)
+
+    def by_folder(self, folder):
+        return self._tracks(sorted(((p, e) for p, e in self.entries.items() if inside(p, folder)),
+                                   key=lambda x: natural(x[0])))
+
+    def search(self, text):
+        words = text.lower().split()
+        return self._where(lambda p, e: all(
+            w in f"{e['t']} {e['a']} {e['l']} {e['b']}".lower() for w in words)) if words else []

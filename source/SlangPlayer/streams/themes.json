@@ -1,0 +1,11 @@
+[
+{"name": "Midnight", "colors": {"background": "#0e1117", "panel": "#181d27", "line": "#2c3444", "select": "#204a6e", "select_text": "#ffffff", "accent": "#56b4e9", "text": "#eef1f5", "soft": "#a0aab9", "warn": "#f0aa50"}, "corners": 6, "selection": "fill"},
+{"name": "Black", "colors": {"background": "#000000", "panel": "#101010", "line": "#303030", "select": "#2b2b2b", "select_text": "#ffffff", "accent": "#ffffff", "text": "#f2f2f2", "soft": "#9a9a9a", "warn": "#ff9f43"}, "corners": 10, "selection": "fill"},
+{"name": "Paper", "colors": {"background": "#f4f1ea", "panel": "#e6e1d5", "line": "#c9c2b2", "select": "#2f5d62", "select_text": "#ffffff", "accent": "#1f6f78", "text": "#22252a", "soft": "#5c6068", "warn": "#a8480f"}, "corners": 6, "selection": "fill"},
+{"name": "Amber Terminal", "colors": {"background": "#140d02", "panel": "#231803", "line": "#5a3f0c", "select": "#ffb000", "select_text": "#140d02", "accent": "#ffb000", "text": "#ffc545", "soft": "#c08a24", "warn": "#ff6b3d"}, "corners": 0, "selection": "fill"},
+{"name": "Pocket Green", "colors": {"background": "#c4cfa1", "panel": "#aebb86", "line": "#7f9160", "select": "#2f4a2f", "select_text": "#e3ecc4", "accent": "#234a29", "text": "#1c2e1c", "soft": "#33492d", "warn": "#7a2f12"}, "corners": 0, "selection": "fill"},
+{"name": "Sunset", "colors": {"background": "#1f1022", "panel": "#331a36", "line": "#5b2f55", "select": "#b8405e", "select_text": "#ffffff", "accent": "#ff9e64", "text": "#fdebe3", "soft": "#cfa3b5", "warn": "#ffd166"}, "corners": 12, "selection": "fill"},
+{"name": "Forest", "colors": {"background": "#0f1a14", "panel": "#18281f", "line": "#2d4637", "select": "#2f6b4a", "select_text": "#ffffff", "accent": "#7bd389", "text": "#e8f3ea", "soft": "#9db8a5", "warn": "#f2b35c"}, "corners": 8, "selection": "bar"},
+{"name": "Frost", "colors": {"background": "#e8eef5", "panel": "#d7e1ec", "line": "#b3c2d3", "select": "#c0d6ee", "select_text": "#10263d", "accent": "#1a5fa8", "text": "#16202c", "soft": "#4d5e72", "warn": "#a63d1c"}, "corners": 10, "selection": "bar"},
+{"name": "High Contrast", "colors": {"background": "#000000", "panel": "#000000", "line": "#ffffff", "select": "#ffff00", "select_text": "#000000", "accent": "#ffff00", "text": "#ffffff", "soft": "#ffffff", "warn": "#ff9d5c"}, "corners": 0, "selection": "fill"}
+]

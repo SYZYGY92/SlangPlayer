@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlangPlayer Theme Maker</title>
+<link rel="icon" href="LOGO">
+<style>
+:root { color-scheme: light dark; --bg: #f5f6f8; --card: #fff; --ink: #1b1f26; --soft: #5a6270; --edge: #d5d9e0; --key: #1b62a5; --key-ink: #fff; --bad: #a63d1c; --good: #23713f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14161a; --card: #1e2127; --ink: #eceef2; --soft: #a3abb8; --edge: #383d47; --key: #6db3f2; --key-ink: #0d1720; --bad: #ff9d75; --good: #7fd09a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
+header { grid-column: 1 / -1; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+p { margin: 0; color: var(--soft); max-width: 65ch; }
+section { padding: 0 0 22px; margin: 0 0 22px; border-bottom: 1px solid var(--edge); }
+section:last-child { border: 0; margin: 0; }
+label, .label { display: block; font-weight: 600; font-size: 15px; }
+small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; }
+input[type=text], select { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 10px; margin-top: 4px; min-height: 42px; }
+input[type=range] { width: 100%; accent-color: var(--key); margin: 6px 0 0; height: 28px; }
+button, .button { font: inherit; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 14px; min-height: 42px; cursor: pointer; display: inline-block; }
+button:hover, .button:hover { border-color: var(--key); }
+button.main { background: var(--key); color: var(--key-ink); border-color: var(--key); }
+:focus-visible, input[type=file]:focus-visible + .button { outline: 3px solid var(--key); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.field { margin-top: 14px; }
+.color { display: grid; grid-template-columns: 48px 1fr 104px; gap: 12px; align-items: center; padding: 7px 0; }
+.color input[type=color] { width: 48px; height: 42px; padding: 2px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); cursor: pointer; }
+.color input[type=text] { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
+.color input.wrong { border-color: var(--bad); }
+.hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
+[hidden] { display: none !important; }
+.view { position: sticky; top: 20px; }
+canvas { display: block; width: 100%; max-width: 640px; border-radius: 6px; outline: 1px solid var(--edge); }
+.tabs button[aria-pressed=true] { border-color: var(--key); color: var(--key); }
+#checks { margin-top: 14px; }
+#checks ul { margin: 6px 0 0; padding-left: 20px; }
+#checks .bad { color: var(--bad); font-weight: 600; }
+#checks .good { color: var(--good); font-weight: 600; }
+#note { min-height: 24px; margin-top: 10px; font-weight: 600; color: var(--ink); }
+ol { margin: 6px 0 0; padding-left: 22px; color: var(--soft); }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; }
+body.drop { outline: 4px dashed var(--key); outline-offset: -8px; }
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .view { position: static; order: -1; }
+  header { order: -2; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1><img src="LOGO" alt="" width="52" height="52" style="vertical-align: middle; margin: 0 12px 4px 0">SlangPlayer Theme Maker</h1>
+  <p>Pick colors, add a picture if you like, then save the theme and copy it to your handheld. This page works offline and nothing you add leaves your computer.</p>
+</header>
+
+<div id="controls">
+  <section>
+    <h2>Start</h2>
+    <label for="start">Start from a theme</label>
+    <select id="start"></select>
+    <div class="row">
+      <button type="button" id="surprise">Surprise me</button>
+      <span><input class="hidden" type="file" id="open" accept=".pstheme,.json"><label class="button" for="open">Open a theme file</label></span>
+    </div>
+    <div class="field">
+      <label for="name">Theme name</label>
+      <input type="text" id="name" maxlength="40" autocomplete="off">
+    </div>
+  </section>
+
+  <section>
+    <h2>Colors</h2>
+    <div id="colors"></div>
+  </section>
+
+  <section>
+    <h2>Shape</h2>
+    <label for="corners">Rounded corners: <span id="corners-value"></span></label>
+    <input type="range" id="corners" min="0" max="16">
+    <div class="field">
+      <label for="selection">Selected row</label>
+      <select id="selection"><option value="fill">Filled</option><option value="bar">Filled, with a stripe at the left</option></select>
+    </div>
+  </section>
+
+  <section>
+    <h2>Background picture</h2>
+    <p id="picture-help">Optional. Choose a picture, or drop one anywhere on this page.</p>
+    <div class="row">
+      <span><input class="hidden" type="file" id="picture" accept="image/*"><label class="button" for="picture">Choose a picture</label></span>
+      <button type="button" id="from-picture" hidden>Match colors to it</button>
+      <button type="button" id="no-picture" hidden>Remove</button>
+    </div>
+    <div id="picture-options" hidden>
+      <div class="field"><label for="dim">Fade into background color: <span id="dim-value"></span></label><input type="range" id="dim" min="0" max="95"></div>
+      <div class="field"><label for="zoom">Zoom</label><input type="range" id="zoom" min="100" max="400"></div>
+      <div class="field"><label for="px">Left and right</label><input type="range" id="px" min="0" max="100"></div>
+      <div class="field"><label for="py">Up and down</label><input type="range" id="py" min="0" max="100"></div>
+      <div class="field"><label for="blur">Blur</label><input type="range" id="blur" min="0" max="20"></div>
+      <div class="field"><label for="opacity">Bars at the top and bottom, solid: <span id="opacity-value"></span></label><input type="range" id="opacity" min="20" max="100"></div>
+    </div>
+  </section>
+</div>
+
+<div class="view">
+  <div class="row tabs" id="screens" style="margin: 0 0 12px"></div>
+  <canvas id="screen" width="640" height="480" role="img" aria-label="Preview of the theme on the handheld"></canvas>
+  <div id="checks" aria-live="polite"></div>
+  <div class="row">
+    <button type="button" class="main" id="save">Save theme file</button>
+    <button type="button" id="fix" hidden>Fix hard-to-read colors</button>
+  </div>
+  <div id="note" role="status"></div>
+  <h2 style="margin-top: 18px">Put it on the handheld</h2>
+  <ol>
+    <li>Make a folder called <code>Themes</code> on the SD card, if there is none.</li>
+    <li>Copy the saved <code>.pstheme</code> file into it.</li>
+    <li>In SlangPlayer, open the menu (SELECT), choose Theme, and press A on your theme.</li>
+  </ol>
+  <small style="margin-top: 18px">SlangPlayer is developed by <a href="https://github.com/SYZYGY92/SlangPlayer" target="_blank" rel="noopener" style="color: var(--key)">SYZYGY92</a>.</small>
+</div>
+</main>
+
+<script>
+"use strict";
+const BUILT_IN = /*THEMES*/[];
+const COLORS = [
+  ["background", "Background", "Behind everything"],
+  ["panel", "Bars and keys", "Top bar, button help, keyboard"],
+  ["line", "Lines", "Dividers, menu border, unfilled progress"],
+  ["select", "Selected row", "The row you are on"],
+  ["select_text", "Selected text", "Text on the selected row"],
+  ["accent", "Accent", "Active tab, progress, icons"],
+  ["text", "Main text", "Names and titles"],
+  ["soft", "Quiet text", "Details and button help"],
+  ["warn", "Warnings", "Errors and low battery"],
+];
+const $ = id => document.getElementById(id);
+const ctx = $("screen").getContext("2d");
+let theme, picture = null, crop, view = "Library";
+
+// -- color math ------------------------------------------------------------
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function light(c) {
+  const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const x = light(a), y = light(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function hsl(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12; return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return [f(0), f(8), f(4)];
+}
+function hueOf([r, g, b]) {
+  const hi = Math.max(r, g, b), d = hi - Math.min(r, g, b);
+  if (!d) return 210;
+  const h = hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+  return (h * 60 + 360) % 360;
+}
+/** Move a color toward white or black until it can be read on every one of these. */
+function readable(color, on, least) {
+  const worst = c => Math.min(...on.map(b => contrast(c, b)));
+  if (worst(color) >= least) return color;
+  const end = worst([255, 255, 255]) > worst([0, 0, 0]) ? [255, 255, 255] : [0, 0, 0];
+  for (let t = 0.05; t < 1; t += 0.05) if (worst(mix(color, end, t)) >= least) return mix(color, end, t);
+  return end;
+}
+
+// -- the background picture ------------------------------------------------
+const back = document.createElement("canvas");
+back.width = 640; back.height = 480;
+let samples = [];
+function renderBack() {
+  samples = [];
+  if (!picture) return;
+  const c = back.getContext("2d", { willReadFrequently: true });
+  const scale = Math.max(640 / picture.width, 480 / picture.height) * crop.zoom / 100;
+  const w = picture.width * scale, h = picture.height * scale;
+  c.fillStyle = theme.colors.background;
+  c.fillRect(0, 0, 640, 480);
+  // A blur also softens the edges, so draw a little beyond them.
+  const m = crop.blur * 2;
+  c.filter = crop.blur ? `blur(${crop.blur}px)` : "none";
+  c.drawImage(picture, -m + (640 - w) * crop.x / 100, -m + (480 - h) * crop.y / 100, w + 2 * m, h + 2 * m);
+  c.filter = "none";
+  const data = c.getImageData(0, 0, 640, 480).data;
+  for (let y = 12; y < 480; y += 24) for (let x = 12; x < 640; x += 24) {
+    const i = (y * 640 + x) * 4;
+    samples.push([data[i], data[i + 1], data[i + 2]]);
+  }
+}
+/** The colors that text can end up on: the plain one, or the darkest and lightest of the picture. */
+function backdrops(over) {
+  const base = rgb(theme.colors.background);
+  if (!picture) return [over || base];
+  const seen = samples.map(s => mix(s, base, theme.dim / 100)).sort((a, b) => light(a) - light(b));
+  const ends = [seen[Math.floor(seen.length * 0.04)], seen[Math.floor(seen.length * 0.96)]];
+  return over ? ends.map(e => mix(e, over, theme.panel_opacity / 100)) : ends;
+}
+
+// -- readability -----------------------------------------------------------
+function rules() {
+  const c = Object.fromEntries(Object.entries(theme.colors).map(([k, v]) => [k, rgb(v)]));
+  const plain = backdrops(), bars = backdrops(c.panel);
+  return [["text", [...plain, ...bars, c.background], 4.5, "Main text"], ["soft", [...plain, ...bars, c.background], 4.5, "Quiet text"],
+    ["accent", [...plain, ...bars, c.background], 3, "Accent"], ["warn", [...plain, c.background], 3, "Warnings"],
+    ["select_text", [c.select], 4.5, "Selected text"]]
+    .map(([key, on, least, label]) => ({ key, on, least, label, now: Math.min(...on.map(b => contrast(c[key], b))) }));
+}
+function showChecks() {
+  const bad = rules().filter(r => r.now < r.least);
+  $("fix").hidden = !bad.length;
+  $("checks").innerHTML = bad.length
+    ? `<span class="bad">Hard to read on a small screen:</span><ul>${bad.map(r => `<li>${r.label}</li>`).join("")}</ul>`
+    : `<span class="good">All text is easy to read.</span>`;
+}
+function fix() {
+  for (const r of rules()) if (r.now < r.least) theme.colors[r.key] = hex(readable(rgb(theme.colors[r.key]), r.on, r.least + 0.1));
+  // A busy picture can make every color fail somewhere. Fading it is the only cure.
+  while (picture && theme.dim < 95 && rules().some(r => r.now < r.least)) {
+    theme.dim += 5;
+    for (const r of rules()) if (r.now < r.least) theme.colors[r.key] = hex(readable(rgb(theme.colors[r.key]), r.on, r.least + 0.1));
+  }
+  refresh();
+}
+
+// -- drawing the handheld's screens ----------------------------------------
+const FONT = '"DejaVu Sans", Verdana, "Segoe UI", sans-serif';
+function box(x, y, w, h, color, alpha = 1, r = 0) {
+  if (w <= 0 || h <= 0) return;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function text(s, x, y, size, color, align = "left") {
+  ctx.font = `${size}px ${FONT}`;
+  ctx.textAlign = align; ctx.textBaseline = "middle"; ctx.fillStyle = color;
+  ctx.fillText(s, x, y + 1);
+  return ctx.measureText(s).width;
+}
+function cover(x, y, size, a, b) {
+  const g = ctx.createLinearGradient(x, y, x + size, y + size);
+  g.addColorStop(0, a); g.addColorStop(1, b);
+  ctx.fillStyle = g; ctx.fillRect(x, y, size, size);
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.beginPath(); ctx.arc(x + size * 0.62, y + size * 0.4, size * 0.17, 0, 7); ctx.fill();
+}
+function draw() {
+  const c = theme.colors, bars = theme.panel_opacity / 100, r = theme.corners;
+  box(0, 0, 640, 480, c.background);
+  if (picture) { ctx.drawImage(back, 0, 0); box(0, 0, 640, 480, c.background, theme.dim / 100); }
+  const row = (y, name, note, mark, on, x = 10, w = 612) => {
+    if (on) {
+      box(x, y, w, 34, c.select, 1, r);
+      if (theme.selection === "bar") box(x, y + 7, 4, 20, c.accent, 1, 2);
+    }
+    if (mark && mark.a) cover(18, y + 1, 32, mark.a, mark.b);
+    else if (mark) text(mark, 34, y + 17, 17, on ? c.select_text : c.accent, "center");
+    text(name, mark ? (mark.a ? 60 : 54) : x + 14, y + 17, 17, on ? c.select_text : c.text);
+    if (note) text(note, x + w - 10, y + 17, x > 10 ? 17 : 13, on ? c.select_text : x > 10 ? c.accent : c.soft, "right");
+  };
+  // top bar
+  box(0, 0, 640, 38, c.panel, bars);
+  let x = 16;
+  for (const t of view === "Now playing" ? [] : ["Streams", "Library", "Files"]) {
+    const on = t === (view === "Streams" ? "Streams" : "Library");
+    const w = text(t, x, 18, 17, on ? c.text : c.soft);
+    if (on) box(x, 35, w, 3, c.accent);
+    x += w + 22;
+  }
+  if (view === "Now playing") {
+    [0.95, 0.66, 0.42].forEach((v, i) => { const tall = 3 + Math.round(13 * v); box(16 + i * 6, 27 - tall, 4, tall, c.accent); });
+    text("Now Playing", 42, 18, 17, c.text);
+  }
+  // The Wi-Fi glyph only shows while a web stream plays.
+  const online = view === "Streams";
+  text("17:24", online ? 518 : 552, 18, 15, c.soft, "right");
+  for (let n = 1; online && n < 4; n++) {
+    ctx.globalAlpha = n === 3 ? 0.31 : 1;
+    ctx.strokeStyle = n === 3 ? c.soft : c.text; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(541, 24.6, 1.3 + 4.4 * n, -Math.PI * 0.75, -Math.PI * 0.25); ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = c.text;
+  if (online) { ctx.beginPath(); ctx.arc(541, 24.6, 2.4, 0, 7); ctx.fill(); }
+  text("76%", 592, 19, 13, c.soft, "right");
+  for (const p of [[598, 12, 27, 2], [598, 24, 27, 2], [598, 14, 2, 10], [623, 14, 2, 10], [625, 16, 3, 6], [602, 16, 14, 6]]) box(...p, c.text);
+
+  let hints = [["A", "Open"], ["B", "Back"], ["X", "Search"], ["Y", "Playing"], ["L1/R1", "Tabs"], ["SELECT", "Menu"]];
+  if (view === "Now playing") {
+    hints = [["A", "Pause"], ["X", "Stop"], ["L1/R1", "Track"], ["D-pad", "Skip"], ["B", "Back"], ["SELECT", "Menu"]];
+    box(22, 56, 260, 260, c.line); cover(24, 58, 256, "#27486b", "#f08a5d");
+    text("Glass Hours", 304, 114, 24, c.text);
+    text("Nina Vale", 304, 154, 17, c.soft); text("Harbour Lights", 304, 180, 15, c.soft);
+    text("Playing", 304, 270, 17, c.accent); text("FLAC  912 kbps  44.1 kHz", 304, 296, 15, c.soft);
+    box(24, 346, 592, 6, c.line, 1, 3); box(24, 346, 230, 6, c.accent, 1, 3);
+    text("1:32", 24, 370, 15, c.soft); text("3:57", 616, 370, 15, c.soft, "right");
+    text("2 of 9     Shuffle", 320, 372, 15, c.soft, "center");
+    [0.72, 0.95, 0.8, 0.6, 0.66, 0.5, 0.58, 0.42, 0.35, 0.2].forEach((v, i) => {
+      const left = 26 + Math.round(i * 59.2), tall = Math.round(49 * v);
+      box(left, 442 - tall, 55.2, tall, c.accent, 1, Math.min(r, 6));
+      box(left, 433 - tall, 55.2, 2, c.text);
+    });
+  } else {
+    const list = view === "Streams"
+      ? [["Night Jazz Radio", "stream.example.org/jazz"], ["Coast FM", "coast.example.com/live.aac"], ["World News", "news.example.net/hls.m3u8"], ["Classical", "classical.example.org/flac"]]
+      : [["Harbour Lights", "Nina Vale", { a: "#27486b", b: "#f08a5d" }], ["Night Bus", "Oslo Drive", { a: "#123524", b: "#6fdcae" }], ["Second Summer", "The Paper Kites Club", { a: "#7a3150", b: "#ffd98a" }], ["Slow Weather", "Marlow", { a: "#3c3f58", b: "#b9c6e4" }], ["Unsorted", "Various artists", "◉"]];
+    list.forEach((l, i) => row(46 + 36 * i, l[0], l[1], l[2], i === 1));
+    box(0, 376, 640, 1, c.line);
+    const left = online ? 20 : 86;
+    if (!online) cover(12, 383, 60, "#27486b", "#f08a5d");
+    text(online ? "Coast FM" : "Glass Hours", left, 398, 17, c.text);
+    const w = text("Playing", left, 426, 15, c.accent);
+    text(online ? "Oslo Drive - Night Bus" : "Nina Vale", left + 16 + w, 426, 15, c.soft);
+    if (view === "Streams") hints.splice(0, 3, ["A", "Play"], ["X", "Add"]);
+  }
+  box(0, 450, 640, 30, c.panel, bars);
+  ctx.font = `13px ${FONT}`;
+  const wide = hints.map(h => ctx.measureText(h.join(" ")).width);
+  const gap = (616 - wide.reduce((a, b) => a + b, 0)) / (hints.length - 1);
+  x = 12;
+  hints.forEach((h, i) => { text(h[0], x, 465, 13, c.accent); text(h[1], x + wide[i], 465, 13, c.soft, "right"); x += wide[i] + gap; });
+
+  if (view === "Menu") {
+    box(0, 0, 640, 480, "#000000", 150 / 255);
+    box(118, 77, 404, 304, c.line, 1, r && r + 2); box(120, 79, 400, 300, c.background, 1, r);
+    text("SlangPlayer   vVERSION", 140, 102, 15, c.soft);
+    [["Search", ""], ["Shuffle", "On"], ["Repeat", "Off"], ["Theme", theme.name.slice(0, 16) || "Mine"], ["Sleep timer", "30 min"], ["Turn screen off now", ""], ["Quit", ""]]
+      .forEach((m, i) => row(123 + 36 * i, m[0], m[1], "", i === 3, 128, 378));
+  }
+}
+
+// -- the controls ----------------------------------------------------------
+function refresh() {
+  renderBack();
+  $("name").value = theme.name;
+  for (const [key] of COLORS) {
+    $("c-" + key).value = theme.colors[key];
+    $("h-" + key).value = theme.colors[key];
+    $("h-" + key).classList.remove("wrong");
+  }
+  for (const k of ["corners", "selection", "dim"]) $(k).value = theme[k];
+  $("opacity").value = theme.panel_opacity;
+  $("zoom").value = crop.zoom; $("px").value = crop.x; $("py").value = crop.y; $("blur").value = crop.blur;
+  for (const id of ["picture-options", "from-picture", "no-picture"]) $(id).hidden = !picture;
+  paint();
+}
+function paint() {
+  $("corners-value").textContent = theme.corners || "none";
+  $("dim-value").textContent = theme.dim + "%";
+  $("opacity-value").textContent = theme.panel_opacity + "%";
+  draw();
+  showChecks();
+}
+function use(t) {
+  theme = { name: t.name, colors: { ...t.colors }, corners: t.corners ?? 6, selection: t.selection === "bar" ? "bar" : "fill",
+    dim: t.background?.dim ?? 50, panel_opacity: t.panel_opacity ?? 100 };
+  crop = { zoom: 100, x: 50, y: 50, blur: 0 };
+}
+function say(message) { $("note").textContent = message; }
+
+/** A whole set of colors from one or two hues. */
+function palette(hue, accentHue, dark, strength) {
+  const c = dark
+    ? { background: hsl(hue, 0.35 * strength, 0.07), panel: hsl(hue, 0.32 * strength, 0.13), line: hsl(hue, 0.28 * strength, 0.25), select: hsl(accentHue, 0.5 * strength, 0.32), accent: hsl(accentHue, 0.8 * strength, 0.68), text: hsl(hue, 0.3 * strength, 0.95), soft: hsl(hue, 0.18 * strength, 0.7), warn: hsl(28, 0.9, 0.66) }
+    : { background: hsl(hue, 0.4 * strength, 0.95), panel: hsl(hue, 0.34 * strength, 0.88), line: hsl(hue, 0.25 * strength, 0.75), select: hsl(accentHue, 0.6 * strength, 0.36), accent: hsl(accentHue, 0.7 * strength, 0.33), text: hsl(hue, 0.3 * strength, 0.11), soft: hsl(hue, 0.15 * strength, 0.34), warn: hsl(16, 0.75, 0.36) };
+  c.select_text = readable([255, 255, 255], [c.select], 4.5);
+  return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, hex(v)]));
+}
+function matchPicture() {
+  const mean = [0, 1, 2].map(i => samples.reduce((a, s) => a + s[i], 0) / samples.length);
+  // The accent is the hue that the picture's vivid spots share most.
+  const bins = new Array(12).fill(0);
+  for (const s of samples) bins[Math.floor(hueOf(s) / 30) % 12] += (Math.max(...s) - Math.min(...s)) ** 2;
+  const best = bins.indexOf(Math.max(...bins)), vivid = Math.max(...bins) / samples.length;
+  theme.colors = palette(hueOf(mean), best * 30 + 15, light(mean) < 0.4, vivid > 150 ? 1 : 0.25);
+  if (theme.dim < 40) theme.dim = 40;
+  theme.panel_opacity = Math.min(theme.panel_opacity, 80);
+  refresh();
+  fix();
+}
+function loadPicture(source) {
+  return new Promise((done, failed) => {
+    const i = new Image();
+    i.onload = () => i.width && i.height ? done(i) : failed();
+    i.onerror = failed;
+    i.src = source;
+  });
+}
+const readAs = (file, how) => new Promise((done, failed) => {
+  const r = new FileReader();
+  r.onload = () => done(r.result); r.onerror = failed;
+  r[how](file);
+});
+async function addPicture(file) {
+  try {
+    picture = await loadPicture(await readAs(file, "readAsDataURL"));
+    crop = { zoom: 100, x: 50, y: 50, blur: 0 };
+    theme.panel_opacity = Math.min(theme.panel_opacity, 80);
+    refresh();
+    say("Picture added.");
+  } catch { say("That picture could not be opened. Try a JPEG or PNG."); }
+}
+async function openTheme(file) {
+  try {
+    const t = JSON.parse((await readAs(file, "readAsText")).replace(/^\ufeff/, ""));
+    if (typeof t.name !== "string" || !COLORS.every(([k]) => /^#[0-9a-f]{6}$/i.test(t.colors[k]))) throw 0;
+    const image = t.background?.image;
+    const next = image ? await loadPicture(/^data:image\//.test(image) ? image : "") : null;
+    use(t);
+    picture = next;
+    refresh();
+    say(`Opened ${theme.name}.`);
+  } catch { say("That is not a SlangPlayer theme file."); }
+}
+function makeFile() {
+  const out = { format: "pocket-streams-theme", version: 1, name: theme.name.trim() || "My theme", colors: theme.colors,
+    corners: theme.corners, selection: theme.selection, panel_opacity: picture ? theme.panel_opacity : 100 };
+  if (picture) out.background = { image: back.toDataURL("image/jpeg", 0.88), dim: theme.dim };
+  return JSON.stringify(out, null, 1);
+}
+function save() {
+  const name = (theme.name.trim() || "My theme").replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "") || "theme";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([makeFile()], { type: "application/octet-stream" }));
+  a.download = name + ".pstheme";
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  say(`Saved ${name}.pstheme to your downloads.`);
+}
+
+// -- wiring ----------------------------------------------------------------
+$("start").innerHTML = BUILT_IN.map((t, i) => `<option value="${i}">${t.name}</option>`).join("");
+$("start").onchange = async e => {
+  const t = BUILT_IN[e.target.value], next = t.background ? await loadPicture(t.background.image) : null;
+  use(t); theme.name = "My " + theme.name; picture = next; refresh(); say("");
+};
+$("colors").innerHTML = COLORS.map(([k, label, help]) => `<div class="color"><input type="color" id="c-${k}" aria-label="${label}">
+  <div><span class="label">${label}</span><small>${help}</small></div><input type="text" id="h-${k}" maxlength="7" spellcheck="false" aria-label="${label}, color code"></div>`).join("");
+for (const [k] of COLORS) {
+  $("c-" + k).oninput = e => { theme.colors[k] = $("h-" + k).value = e.target.value; $("h-" + k).classList.remove("wrong"); paint(); };
+  $("h-" + k).oninput = e => {
+    const v = e.target.value.trim().replace(/^#?/, "#").toLowerCase(), ok = /^#[0-9a-f]{6}$/.test(v);
+    e.target.classList.toggle("wrong", !ok);
+    if (ok) { theme.colors[k] = $("c-" + k).value = v; paint(); }
+  };
+}
+$("name").oninput = e => { theme.name = e.target.value; paint(); };
+$("corners").oninput = e => { theme.corners = +e.target.value; paint(); };
+$("selection").onchange = e => { theme.selection = e.target.value; paint(); };
+$("dim").oninput = e => { theme.dim = +e.target.value; paint(); };
+$("opacity").oninput = e => { theme.panel_opacity = +e.target.value; paint(); };
+for (const [id, key] of [["zoom", "zoom"], ["px", "x"], ["py", "y"], ["blur", "blur"]])
+  $(id).oninput = e => { crop[key] = +e.target.value; renderBack(); paint(); };
+$("picture").onchange = e => { if (e.target.files[0]) addPicture(e.target.files[0]); e.target.value = ""; };
+$("open").onchange = e => { if (e.target.files[0]) openTheme(e.target.files[0]); e.target.value = ""; };
+$("no-picture").onclick = () => { picture = null; refresh(); say("Picture removed."); };
+$("from-picture").onclick = () => { matchPicture(); say("Colors matched to the picture."); };
+$("surprise").onclick = () => {
+  const h = Math.random() * 360, away = [0, 30, 150, 180, 210][Math.floor(Math.random() * 5)];
+  theme.colors = palette(h, (h + away) % 360, Math.random() < 0.7, 0.5 + Math.random() * 0.5);
+  theme.corners = Math.floor(Math.random() * 17);
+  refresh(); fix(); say("");
+};
+$("fix").onclick = () => { fix(); say("Colors adjusted."); };
+$("save").onclick = save;
+$("screens").innerHTML = ["Library", "Now playing", "Streams", "Menu"].map(v => `<button type="button" aria-pressed="${v === view}">${v}</button>`).join("");
+for (const b of $("screens").children) b.onclick = () => {
+  view = b.textContent;
+  for (const o of $("screens").children) o.setAttribute("aria-pressed", o === b);
+  draw();
+};
+let over = 0;
+addEventListener("dragenter", () => { over++; document.body.classList.add("drop"); });
+addEventListener("dragleave", () => { if (--over <= 0) { over = 0; document.body.classList.remove("drop"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => {
+  e.preventDefault(); over = 0; document.body.classList.remove("drop");
+  const f = e.dataTransfer.files[0];
+  if (f) /\.(pstheme|json)$/i.test(f.name) ? openTheme(f) : addPicture(f);
+});
+$("start").value = BUILT_IN.findIndex(t => !t.background);
+use(BUILT_IN[$("start").value]);
+theme.name = "My theme";
+refresh();
+</script>
+</body>
+</html>
