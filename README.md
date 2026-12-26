@@ -70,7 +70,7 @@ Choose Theme in the menu. Moving through the list shows each theme. There are te
 
 To make your own:
 
-1. Open `Theme Maker.html` in a web browser on a computer. It works without the internet.
+1. Download the Theme Maker from the [Releases page](https://github.com/SYZYGY92/SlangPlayer/releases) and open it in a web browser on a computer. It works without the internet.
 2. Pick colors, and a background picture if you like. The preview shows how it will look.
 3. Save the theme, and copy the `.pstheme` file into a folder called `Themes` on the SD card (make the folder if there is none).
 4. In SlangPlayer, open the menu and choose Theme. Every theme in that folder is in the list. Press A to use one.
