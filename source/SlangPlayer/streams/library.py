@@ -120,6 +120,36 @@ def read_playlist(path):
     return [t for t in tracks if t]
 
 
+def find_playlists(roots):
+    """Playlists with web streams, at the top of each card or in a folder made for them.
+
+    Returns (file name, path, tracks), leaving out files that cannot be read.
+    """
+    found = []
+    for root in roots:
+        try:
+            rows = list_folder(root)
+        except OSError:
+            continue
+        for row in list(rows):
+            if row["kind"] == "folder" and row["name"].lower() in ("playlist", "playlists", "streams"):
+                try:
+                    rows += list_folder(row["path"])
+                except OSError:
+                    pass
+        for row in rows:
+            if row["kind"] != "playlist":
+                continue
+            try:
+                tracks = [t for t in read_playlist(row["path"]) or [] if not t["local"]]
+            except OSError as e:
+                print(f"playlist: {e}", flush=True)
+                continue
+            if tracks:
+                found.append((row["name"], row["path"], tracks))
+    return found
+
+
 def list_folder(path):
     """Return rows for a folder; path None lists the storage cards."""
     if path is None:
@@ -168,7 +198,7 @@ class Store:
     """Saved streams and settings, kept in the app's data folder."""
 
     DEFAULTS = {"shuffle": False, "repeat": "off", "screen_off": 2, "folder": None,
-                "theme": "Snake", "backdrop": "theme", "blur": 4, "fade": 70, "visual": "bars"}
+                "theme": "Snake", "backdrop": "theme", "blur": 4, "fade": 70, "theme_blur": 0, "visual": "bars"}
 
     def __init__(self, folder):
         self.path = os.path.join(folder, "streams.json")
@@ -184,7 +214,8 @@ class Store:
                 value = saved.get("settings", {}).get(key, self.DEFAULTS[key])
                 if key == "folder" or type(value) is type(self.DEFAULTS[key]):
                     self.settings[key] = value
-            self.settings["blur"] = max(0, min(5, self.settings["blur"]))
+            for key in ("blur", "theme_blur"):
+                self.settings[key] = max(0, min(5, self.settings[key]))
             self.settings["fade"] = max(0, min(100, self.settings["fade"]))
         except FileNotFoundError:
             pass

@@ -338,7 +338,7 @@ function draw() {
   if (view === "Menu") {
     box(0, 0, 640, 480, "#000000", 150 / 255);
     box(118, 77, 404, 304, c.line, 1, r && r + 2); box(120, 79, 400, 300, c.background, 1, r);
-    text("SlangPlayer   v0.3.1", 140, 102, 15, c.soft);
+    text("SlangPlayer   v0.3.3", 140, 102, 15, c.soft);
     [["Search", ""], ["Shuffle", "On"], ["Repeat", "Off"], ["Theme", theme.name.slice(0, 16) || "Mine"], ["Sleep timer", "30 min"], ["Turn screen off now", ""], ["Quit", ""]]
       .forEach((m, i) => row(123 + 36 * i, m[0], m[1], "", i === 3, 128, 378));
   }

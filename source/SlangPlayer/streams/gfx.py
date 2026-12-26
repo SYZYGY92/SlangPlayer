@@ -114,7 +114,8 @@ class Gfx:
         self.back, self.dim = None, 0
         self._buffer = C.create_string_buffer(128)
 
-    def set_theme(self, theme):
+    def set_theme(self, theme, blur=0):
+        """Use these colors, and the picture if there is one, blurred as in decode()."""
         c = theme["colors"]
         globals().update(
             BG=c["background"], PANEL=c["panel"], LINE=c["line"], SELECT=c["select"],
@@ -122,7 +123,7 @@ class Gfx:
             WARN=c["warn"], CORNERS=theme["corners"], STYLE=theme["selection"],
             PANEL_ALPHA=theme["panel_opacity"] * 255 // 100)
         self.forget(self.back)
-        picture = self.decode(theme["image"], W, H) if theme["image"] else None
+        picture = self.decode(theme["image"], W, H, blur) if theme["image"] else None
         self.back = self.adopt(picture) if picture else None
         self.dim = theme["dim"] * 255 // 100
 

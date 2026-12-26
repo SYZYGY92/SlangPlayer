@@ -49,6 +49,7 @@ class Index:
         self.path = os.path.join(folder, "library.json")
         self.folders = []
         self.entries = {}           # file path -> entry
+        self.left_out = set()       # paths of songs that were taken out of the library
         self.done = 0               # files looked at in this scan
         self.thread = None
         self.stop = threading.Event()
@@ -61,6 +62,7 @@ class Index:
             self.folders = [str(p) for p in saved["folders"]]
             self.entries = {p: e for p, e in saved["tracks"].items()
                             if all(k in e for k in "tablncgms")}
+            self.left_out = {str(p) for p in saved.get("left_out", [])}
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -80,10 +82,11 @@ class Index:
         self.done, self.result = 0, None
         self.stop = threading.Event()
         self.thread = threading.Thread(
-            target=self._scan, args=(list(self.folders), self.entries, self.stop), daemon=True)
+            target=self._scan, daemon=True,
+            args=(list(self.folders), self.entries, set(self.left_out), self.stop))
         self.thread.start()
 
-    def _scan(self, folders, old, stop):
+    def _scan(self, folders, old, left_out, stop):
         new = {}
 
         def keep(folder):
@@ -111,7 +114,7 @@ class Index:
                         if e.is_dir(follow_symlinks=False):
                             todo.append(e.path)
                             continue
-                        if extension(e.name) not in MUSIC:
+                        if extension(e.name) not in MUSIC or e.path in left_out:
                             continue
                         info = e.stat()
                     except OSError:
@@ -136,7 +139,7 @@ class Index:
             return False
         self.thread = None
         new = {p: e for p, e in (self.result or {}).items()
-               if any(inside(p, f) for f in self.folders)}
+               if p not in self.left_out and any(inside(p, f) for f in self.folders)}
         changed = new != self.entries
         self.entries = new
         if changed:
@@ -158,7 +161,8 @@ class Index:
         temp = self.path + ".new"
         try:
             with open(temp, "w", encoding="utf-8") as f:
-                f.write(json.dumps({"folders": self.folders, "tracks": self.entries},
+                f.write(json.dumps({"folders": self.folders, "tracks": self.entries,
+                                    "left_out": sorted(self.left_out)},
                                    ensure_ascii=False, separators=(",", ":")))
             os.replace(temp, self.path)
         except (OSError, ValueError) as e:
@@ -177,10 +181,24 @@ class Index:
         self.folders = [f for f in self.folders if f != path]
         self.entries = {p: e for p, e in self.entries.items()
                         if any(inside(p, f) for f in self.folders)}
+        self.left_out = {p for p in self.left_out if any(inside(p, f) for f in self.folders)}
         self.made = {}
         self.save()
         if self.thread:
             self.scan()
+
+    def take_out(self, paths):
+        """Leave songs out of the library, also in later scans. The files are not touched."""
+        self.left_out |= set(paths)
+        self.entries = {p: e for p, e in self.entries.items() if p not in self.left_out}
+        self.made = {}
+        self.save()
+
+    def put_back(self, paths):
+        """Undo take_out(). The scan this starts finds the songs again."""
+        self.left_out -= set(paths)
+        self.save()
+        self.scan()
 
     # -- lists -------------------------------------------------------------
 

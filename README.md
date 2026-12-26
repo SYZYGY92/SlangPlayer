@@ -7,7 +7,7 @@
 
 A small audio player for Anbernic handhelds running muOS (MustardOS). It plays web streams from addresses you enter, and music files on the SD cards, with a music library, album art and themes. It is designed for the RG35XX Pro and its 640x480 screen.
 
-Current version: 0.3.1
+Current version: 0.3.3
 
 ## What it plays
 
@@ -19,7 +19,7 @@ It uses the mpv player that comes with muOS.
 
 ## Installing
 
-1. Download `SlangPlayer_0.3.1.muxapp` from the [Releases page](https://github.com/SYZYGY92/SlangPlayer/releases) and copy it into the `ARCHIVE` folder on the SD card.
+1. Download `SlangPlayer_0.3.3.muxapp` from the [Releases page](https://github.com/SYZYGY92/SlangPlayer/releases) and copy it into the `ARCHIVE` folder on the SD card.
 2. Install it from Archive Manager on the handheld.
 3. Open SlangPlayer from Applications.
 
@@ -39,7 +39,9 @@ https://example.com/live.mp3
 https://example.com/radio.m3u8
 ```
 
-Copy it to the SD card, open it under Files, then press SELECT and choose "Save all to Streams".
+Copy it to the top of the SD card, or into a folder there called `Playlists`. In SlangPlayer, press SELECT under Streams, choose "Import from .m3u", and pick the file. Streams you already have are not added twice. `.pls` files work too.
+
+Playlists in other folders can be opened under Files. Press SELECT there and choose "Save all to Streams".
 
 To save your own list as a file, press SELECT under Streams and choose "Export all to .m3u". It makes `SlangPlayer.m3u` on the first SD card, which other players can also open. It never replaces an older export: the next one is called `SlangPlayer 2.m3u`.
 
@@ -48,7 +50,9 @@ To save your own list as a file, press SELECT under Streams and choose "Export a
 1. Under Files, select a folder with music and press X.
 2. Press L1 to go to the Library. Songs are sorted by artist, album, genre and title.
 
-Folders inside it are included. The Library checks for new and changed files each time the app starts, and "Scan for changes" in the menu does it at once. Names come from the tags in the files. Files without tags are named after the file and folder. No music files are ever changed or moved.
+Folders inside it are included. The Library checks for new and changed files each time the app starts, and "Scan for changes" in the menu does it at once. Names come from the tags in the files. Files without tags are named after the file and folder. No music files are ever changed, moved or deleted.
+
+To take something out of the Library, select a song, album, artist or genre, press SELECT and choose "Take out". The files stay on the card, and later scans leave them out. "Put back songs" in the same menu undoes it. For a whole folder, select it under Folders.
 
 ## Album art
 
@@ -62,7 +66,7 @@ In the menu, choose Background:
 - **Album art:** the cover of the song that is playing. Web streams have none, so they show the theme's background.
 - **My picture:** open any picture under Files to use it. The app keeps its own copy.
 
-Blur softens the picture. Fade mixes in the theme's background color, so raise it if text is hard to read.
+Blur softens the picture, also one that comes with a theme. Fade is for album art and your own picture. It mixes in the theme's background color, so raise it if text is hard to read.
 
 ## Themes
 
@@ -86,7 +90,7 @@ In the Theme list, X deletes a theme you added. Importing a theme with the same 
 | D-pad or left stick | Move | Left and right skip 10 seconds, up and down skip 1 minute |
 | A | Play or open | Pause |
 | B | Back, or up a folder | Back to the list |
-| X | Streams: add. Library: search. Files: add folder to Library | Stop |
+| X | Streams: add. Library: search. Files: add folder to Library | Stop, and clear the song and its cover |
 | Y | Show what is playing | Back to the list |
 | L1, R1 | Switch between Streams, Library and Files | Previous and next |
 | L2, R2 | Page up and down | Change the visual |
@@ -94,7 +98,7 @@ In the Theme list, X deletes a theme you added. Importing a theme with the same 
 | SELECT | Menu | Menu |
 | MENU | Quit | Quit |
 
-The menu has rename, change address, reorder, delete, shuffle, repeat, theme, background, visual, sleep timer and screen settings. About is at the end of it.
+The menu has rename, change address, reorder, delete, shuffle, repeat, theme, background, visual, sleep timer and screen settings. "Stop and clear" is there too while a song is on the screen. About is at the end of it.
 
 While sound plays, the screen turns off after 2 minutes to save the battery. Any button except volume lights it again. The time can be changed in the menu.
 

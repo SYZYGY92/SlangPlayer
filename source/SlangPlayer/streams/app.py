@@ -111,7 +111,7 @@ class App:
         self.g, self.engine, self.system = gfx, engine, system
         self.store = Store(data)
         self.themes = Themes(data)
-        gfx.set_theme(self.themes.get(self.store.settings["theme"]))
+        self.show_theme(self.store.settings["theme"])
         self.art = Art(gfx)
         self.visual = Visual()
         self.index = Index(data)
@@ -322,22 +322,25 @@ class App:
 
     def group_rows(self, groups, songs):
         return [{"kind": "group", "name": name, "note": many(n, "song"),
+                 "songs": lambda name=name: songs(name),
                  "open": lambda name=name: self.enter(name, lambda: self.song_rows(songs(name)))}
                 for name, n in groups]
 
     def album_rows(self, artist=None):
         return [{"kind": "album", "name": a["name"], "note": "" if artist else a["artist"],
-                 "path": a["path"],
+                 "path": a["path"], "songs": lambda a=a: self.index.album(a["key"]),
                  "open": lambda a=a: self.enter(
                      a["name"], lambda: self.song_rows(self.index.album(a["key"])))}
                 for a in self.index.albums(artist)]
 
     def artist_rows(self):
         def one(name):
+            albums = self.album_rows(name)
             every = {"kind": "group", "name": "All songs", "note": "", "open": lambda: self.enter(
                 name, lambda: self.song_rows(self.index.by_artist(name), "album"))}
-            return [every] + self.album_rows(name)
+            return [every] + albums if albums else []
         return [{"kind": "group", "name": name, "note": many(n, "song"),
+                 "songs": lambda name=name: self.index.by_artist(name),
                  "open": lambda name=name: self.enter(name, lambda: one(name))}
                 for name, n in self.index.artists()]
 
@@ -370,6 +373,31 @@ class App:
         self.menu = Menu(f"Take {self.nice_path(path)} out of the Library? No files are deleted.",
                          Rows([("Keep it", "", self.close_menu), ("Take it out", "", remove)]))
 
+    def take_out(self, name, tracks):
+        def remove():
+            self.menu = None
+            self.index.take_out([t["url"] for t in tracks])
+            self.refresh_library()
+            while len(self.levels) > 1 and not self.levels[-1].rows.items:
+                self.levels.pop()       # that was the last song in there
+            self.say(f"{many(len(tracks), 'song')} taken out")
+        files = "The file is not deleted." if len(tracks) == 1 else "No files are deleted."
+        what = name if len(tracks) == 1 else f"{name} ({len(tracks)} songs)"
+        self.menu = Menu(f"Take {self.g.fit(what, 15, 500)} out of the Library? {files}",
+                         Rows([("Keep it", "", self.close_menu), ("Take it out", "", remove)]))
+
+    def open_left_out(self):
+        """The songs that were taken out, to put them back."""
+        def back(paths):
+            self.menu = None
+            self.index.put_back(paths)
+            self.say(f"Putting back {many(len(paths), 'song')}")
+        paths = sorted(self.index.left_out, key=lambda p: library.natural(os.path.basename(p)))
+        self.menu = Menu("Taken out (A puts back, B closes)", Rows(
+            [("All of them", many(len(paths), "song"), lambda: back(paths))]
+            + [(os.path.splitext(os.path.basename(p))[0], os.path.basename(os.path.dirname(p)),
+                lambda p=p: back([p])) for p in paths]))
+
     def pick_folder(self):
         self.menu = None
         self.tab, self.view = "files", "list"
@@ -386,9 +414,12 @@ class App:
 
     # -- themes ------------------------------------------------------------
 
+    def show_theme(self, which):
+        self.g.set_theme(self.themes.get(which), self.store.settings["theme_blur"])
+
     def use_theme(self, which):
         self.store.settings["theme"] = which
-        self.g.set_theme(self.themes.get(which))
+        self.show_theme(which)
 
     def import_theme(self, path):
         try:
@@ -419,7 +450,7 @@ class App:
             self.save()
 
         def cancel():
-            self.g.set_theme(self.themes.get(before))
+            self.show_theme(before)
 
         def remove():
             which, name, source = choices[self.menu.rows.at]
@@ -439,7 +470,7 @@ class App:
         at = next((i for i, c in enumerate(choices) if c[0] == before), 0)
         self.menu = Menu("Themes (A uses, B cancels, X deletes)", Rows(
             [(name, source, keep) for _w, name, source in choices], at),
-            lambda: self.g.set_theme(self.themes.get(choices[self.menu.rows.at][0])),
+            lambda: self.show_theme(choices[self.menu.rows.at][0]),
             cancel, remove)
         self.menu.on_move()
 
@@ -502,12 +533,20 @@ class App:
             self.menu = None
             self.tab, self.view = "files", "list"
             self.say("Open a picture to use it")
+
+        def blur_theme():
+            s["theme_blur"] = following(list(BLURS), s["theme_blur"])
+            self.show_theme(s["theme"])
+            self.save()
+            self.open_background(1)
         items = [("Show", BACKDROPS.get(s["backdrop"], "From theme"), show)]
         if s["backdrop"] != "theme":
             items += [
                 ("Blur", BLURS.get(s["blur"], "Custom"),
                  lambda: change("blur", following(list(BLURS), s["blur"]), 1)),
                 ("Fade", f"{s['fade']}%", lambda: change("fade", following(FADES, s["fade"]), 2))]
+        elif self.g.back:           # the theme has a picture of its own
+            items.append(("Blur", BLURS.get(s["theme_blur"], "Custom"), blur_theme))
         items.append(("Choose a picture", "", choose))
         self.menu = Menu("Background (A changes, B closes)", Rows(items, at))
 
@@ -619,6 +658,20 @@ class App:
             return
         self.say(f"Saved as {self.nice_path(path)}")
 
+    def import_streams(self):
+        """Offer the playlists on the cards. The ones elsewhere can be opened under Files."""
+        def look():
+            self.menu = None
+            self.tab, self.view = "files", "list"
+            self.say("Open a playlist, then press SELECT to save it")
+
+        cards = [row["path"] for row in library.list_folder(None)]
+        rows = [(name, many(len(tracks), "stream"), lambda tracks=tracks: self.save_tracks(tracks))
+                for name, _path, tracks in library.find_playlists(cards)]
+        heading = "Import streams from" if rows else \
+            "No playlist found. Copy an .m3u file to the top of the SD card, not into a folder."
+        self.menu = Menu(heading, Rows(rows + [("Look in Files", "", look)]))
+
     def stream_items(self):
         stream = self.streams.item
         items = [("Add a stream", "", self.add_stream)]
@@ -628,8 +681,10 @@ class App:
                 ("Rename", "", lambda: self.rename(stream)),
                 ("Move up", "", lambda: self.shift_stream(-1)),
                 ("Move down", "", lambda: self.shift_stream(1)),
-                ("Delete", "", lambda: self.confirm_delete(stream)),
-                ("Export all to .m3u", "", self.export_streams)]
+                ("Delete", "", lambda: self.confirm_delete(stream))]
+        items.append(("Import from .m3u", "", self.import_streams))
+        if stream:
+            items.append(("Export all to .m3u", "", self.export_streams))
         return items
 
     def library_items(self):
@@ -640,6 +695,14 @@ class App:
         items = [("Add a folder", "", self.pick_folder)]
         if row and row["kind"] == "indexed":
             items.append(("Take out this folder", "", lambda: self.remove_folder(row["path"])))
+        elif row and row["kind"] == "track":
+            items.append(("Take out this song", "",
+                          lambda: self.take_out(row["name"], [row["track"]])))
+        elif row and row.get("songs"):
+            what = "Take out this album" if row["kind"] == "album" else "Take out these songs"
+            items.append((what, "", lambda: self.take_out(row["name"], row["songs"]())))
+        if self.index.left_out:
+            items.append(("Put back songs", str(len(self.index.left_out)), self.open_left_out))
         if self.index.folders:
             items += [("Search", "", self.search), ("Scan for changes", "", scan)]
         return items
@@ -682,8 +745,8 @@ class App:
             ("Screen off while playing", f"{s['screen_off']} min" if s["screen_off"] else "Never",
              lambda: self.set_option("screen_off", following(SCREEN_OFF, s["screen_off"]))),
             ("Turn screen off now", "", self.go_dark)]
-        if self.engine.track:
-            items.append(("Stop playing", "", lambda: (self.stop(), self.close_menu())))
+        if self.queue:              # also after the last song, which stays on the screen
+            items.append(("Stop and clear", "", lambda: (self.stop(), self.close_menu())))
         items += [("About", "", self.open_about), ("Quit", "", self.quit)]
         self.menu = Menu(f"SlangPlayer   v{VERSION}", Rows(items, at))
 
@@ -1018,7 +1081,7 @@ class App:
             self.draw_header()
             if self.view == "player":
                 self.draw_player()
-                self.hints("A Pause", "X Stop", "L1/R1 Track", "D-pad Skip", "B Back",
+                self.hints("A Pause", "X Stop and clear", "L1/R1 Track", "D-pad Skip", "B Back",
                            "SELECT Menu")
             else:
                 self.draw_list()
@@ -1153,7 +1216,7 @@ class App:
             self.draw_rows(rows, 10, TOP, 612, SHOWN, stream_row if self.tab == "streams" else row)
             return
         text = {"streams": ("No streams yet", "Press A to add one by typing its address.",
-                            "Or open an .m3u or .pls file under Files and save its streams."),
+                            "Or press SELECT and import an .m3u or .pls file."),
                 "library": ("Your Library is empty", "Press A, then choose a folder with music.",
                             "It is sorted by artist, album and genre."),
                 "files": ("Nothing to play here", "", "")}[self.tab]
