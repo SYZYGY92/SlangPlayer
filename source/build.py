@@ -1,5 +1,5 @@
 """Packs the app into a .muxapp file, which is a zip with one folder inside, and makes the
-Theme Maker page with the same built-in themes as the app."""
+Theme Maker page with the same built-in themes as the app. SlangPlayer for Android has the same page."""
 
 import base64
 import json
@@ -32,12 +32,13 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
 print(target)
 
 page = (HERE / "theme_maker.html").read_text(encoding="utf-8")
-themes = json.dumps([json.loads((APP / "streams" / "snake.pstheme").read_text(encoding="utf-8")),
-                     *json.loads((APP / "streams" / "themes.json").read_text(encoding="utf-8"))])
-assert page.count("/*THEMES*/[]") == 1
+themes = [json.loads((APP / "streams" / "snake.pstheme").read_text(encoding="utf-8")),
+          *json.loads((APP / "streams" / "themes.json").read_text(encoding="utf-8"))]
+themes = json.dumps([{"format": "pocket-streams-theme", "version": 1, **theme} for theme in themes])
+assert page.count("/*THEMES*/[]") == 1 and page.count('"LOGO"') == 2
 maker = HERE.parent / "Theme Maker.html"
-assert page.count("vVERSION") == 1 and page.count('"LOGO"') == 2
-logo = "data:image/svg+xml;base64," + base64.b64encode((HERE.parent / "logo" / "slangplayer_icon.svg").read_bytes()).decode()
-maker.write_text(page.replace("/*THEMES*/[]", themes).replace("vVERSION", f"v{version}")
-                 .replace('"LOGO"', f'"{logo}"'), encoding="utf-8", newline="\n")
+logo = "data:image/svg+xml;base64," + base64.b64encode(
+    (HERE.parent / "logo" / "slangplayer_icon.svg").read_bytes()).decode()
+maker.write_text(page.replace("/*THEMES*/[]", themes.replace("</", "<\\/")).replace('"LOGO"', f'"{logo}"'),
+                 encoding="utf-8", newline="\n")
 print(maker)

@@ -1,0 +1,19 @@
+{
+  "format": "pocket-streams-theme",
+  "version": 1,
+  "name": "Dot Matrix",
+  "look": "dots",
+  "corners": 0,
+  "selection": "fill",
+  "colors": {
+    "background": "#aabf83",
+    "panel": "#98ad70",
+    "line": "#1c2612",
+    "select": "#1c2612",
+    "select_text": "#b9cc95",
+    "accent": "#1f4a18",
+    "text": "#10180a",
+    "soft": "#303e22",
+    "warn": "#414e1c"
+  }
+}

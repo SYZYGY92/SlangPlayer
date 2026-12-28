@@ -10,7 +10,7 @@ import threading
 import time
 
 from . import tags
-from .library import extension, natural
+from .library import extension, natural, plain
 
 MUSIC = {"mp3", "mp2", "aac", "m4a", "m4b", "mp4", "ogg", "oga", "opus", "flac", "wav", "wma",
          "aif", "aiff", "ape", "wv", "tta", "mka"}
@@ -24,6 +24,17 @@ def inside(path, folder):
 def _number(text):
     m = re.match(r"\s*(\d+)", text or "")
     return int(m[1]) if m else 0
+
+
+def _artist(entry):
+    return entry["l"] or entry["a"] or UNKNOWN
+
+
+def _album(path, entry):
+    """The name of a song's album, and what tells that apart from others with the same name."""
+    name = entry["b"] or os.path.basename(os.path.dirname(path)) or "Unknown album"
+    # Without an album artist, the folder does that.
+    return name, (name.lower(), entry["l"].lower() if entry["l"] else os.path.dirname(path))
 
 
 def describe(path):
@@ -211,32 +222,41 @@ class Index:
         return [{"name": e["t"], "url": p, "local": True, "artist": e["a"], "album": e["b"]}
                 for p, e in pairs]
 
+    def _sorted(self):
+        return self._make("sorted", lambda: sorted(self.entries.items(), key=lambda x: natural(x[1]["t"])))
+
     def songs(self):
-        return self._make("songs", lambda: self._tracks(
-            sorted(self.entries.items(), key=lambda x: natural(x[1]["t"]))))
+        return self._make("songs", lambda: self._tracks(self._sorted()))
+
+    def song(self, path):
+        """The song in this file, or None if it is not in the library."""
+        entry = self.entries.get(path)
+        return self._tracks([(path, entry)])[0] if entry else None
+
+    def look_up(self, path):
+        """The song in any file. If it is not in the library, this opens the file."""
+        return self.song(path) or self._tracks([(path, describe(path))])[0]
 
     def _album_map(self):
         """Album key -> its (path, entry) pairs, in playing order."""
         def build():
             albums = {}
             for p, e in self.entries.items():
-                # Without an album artist, the folder tells same-named albums apart.
-                where = e["l"].lower() if e["l"] else os.path.dirname(p)
-                name = e["b"] or os.path.basename(os.path.dirname(p)) or "Unknown album"
-                albums.setdefault((name.lower(), where), [name, []])[1].append((p, e))
+                name, key = _album(p, e)
+                albums.setdefault(key, [name, []])[1].append((p, e))
             for _name, pairs in albums.values():
                 pairs.sort(key=lambda x: (x[1]["c"], x[1]["n"] or 9999, natural(x[0])))
             return albums
         return self._make("album map", build)
 
     def albums(self, artist=None):
-        """Rows of {"name", "artist", "path", "key"}."""
+        """Rows of {"name", "artist", "path", "key", "count"}."""
         def build():
             rows = []
             for key, (name, pairs) in self._album_map().items():
-                names = {e["l"] or e["a"] or UNKNOWN for _p, e in pairs}
+                names = {_artist(e) for _p, e in pairs}
                 if artist is None or artist in names:
-                    rows.append({"name": name, "path": pairs[0][0], "key": key,
+                    rows.append({"name": name, "path": pairs[0][0], "key": key, "count": len(pairs),
                                  "artist": names.pop() if len(names) == 1 else "Various artists"})
             return sorted(rows, key=lambda r: (natural(r["name"]), natural(r["artist"])))
         return self._make(("albums", artist), build)
@@ -255,7 +275,7 @@ class Index:
         return self._make(kind, build)
 
     def artists(self):
-        return self._groups("artists", lambda e: e["l"] or e["a"] or UNKNOWN)
+        return self._groups("artists", _artist)
 
     def genres(self):
         return self._groups("genres", lambda e: e["g"])
@@ -267,7 +287,7 @@ class Index:
                            x[1]["n"] or 9999, natural(x[1]["t"]))))
 
     def by_artist(self, name):
-        return self._where(lambda p, e: (e["l"] or e["a"] or UNKNOWN) == name)
+        return self._where(lambda p, e: _artist(e) == name)
 
     def by_genre(self, name):
         return self._where(lambda p, e: e["g"] == name)
@@ -276,7 +296,16 @@ class Index:
         return self._tracks(sorted(((p, e) for p, e in self.entries.items() if inside(p, folder)),
                                    key=lambda x: natural(x[0])))
 
-    def search(self, text):
-        words = text.lower().split()
-        return self._where(lambda p, e: all(
-            w in f"{e['t']} {e['a']} {e['l']} {e['b']}".lower() for w in words)) if words else []
+    def about(self, path):
+        """The artist, the genre and the key of the album of a song in the library, or None."""
+        entry = self.entries.get(path)
+        return entry and (_artist(entry), entry["g"], _album(path, entry)[1])
+
+    def find(self, words, most):
+        """Songs with all of these plain words, first those whose names begin with the first one."""
+        texts = self._make("texts", lambda: [
+            plain(f"{e['t']} {e['a']} {e['l']} {e['b']}") for _p, e in self._sorted()])
+        hits = [n for n, text in enumerate(texts) if all(word in text for word in words)]
+        hits.sort(key=lambda n: not texts[n].startswith(words[0]))
+        songs = self.songs()
+        return [songs[n] for n in hits[:most]]

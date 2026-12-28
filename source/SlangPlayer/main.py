@@ -2,12 +2,9 @@
 """SlangPlayer: plays web audio streams and local music on muOS."""
 
 import os
-import re
 import shutil
 import signal
-import subprocess
 import sys
-import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,20 +16,6 @@ from streams.gfx import Gfx  # noqa: E402
 from streams.library import ROOTS  # noqa: E402
 from streams.pad import Pad  # noqa: E402
 from streams.system import System  # noqa: E402
-
-
-def log_filters():
-    """Note which sound effects this mpv has, for a later version with an equalizer and effects."""
-    names = ["lowpass", "highpass", "equalizer", "aecho", "afir", "flanger", "aphaser"]
-    try:
-        said = subprocess.run(["mpv", "--no-config", "--af=help"], stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20).stdout
-    except (OSError, subprocess.SubprocessError) as e:
-        print(f"filters: {e}", flush=True)
-        return
-    text = said.decode("utf-8", "replace")
-    has = [n for n in names if re.search(rf"^\s*{n}\b", text, re.M)]
-    print("filters:", " ".join(has) or "none", flush=True)
 
 
 def bring_over(data):
@@ -67,12 +50,11 @@ def main():
     os.makedirs(data, exist_ok=True)
     bring_over(data)
 
-    gfx = Gfx(os.path.join(HERE, "fonts", "DejaVuSans.ttf"))
+    gfx = Gfx(os.path.join(HERE, "fonts"))
     engine = Engine(os.path.join(run, "mpv.sock"))
     app = App(gfx, engine, System(HERE, run), data, Pad)
     signal.signal(signal.SIGTERM, lambda *_: app.quit())
     signal.signal(signal.SIGINT, lambda *_: app.quit())
-    threading.Thread(target=log_filters, daemon=True).start()
     try:
         app.run()
     finally:

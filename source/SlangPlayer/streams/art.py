@@ -4,63 +4,86 @@ import collections
 import os
 import threading
 
-from . import tags
-from .gfx import H, W
+from . import gfx as G, tags
 
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 NAMES = ["cover", "folder", "front", "album", "albumart", "artwork"]
-KEEP = 60                           # finished pictures held in memory
-KEEP_WIDE = 3                       # the same for full-screen ones, which are much larger
+SMALL, STRIP, LARGE = 32, 56, 231   # the sizes of album art in lists, below them, and in the player
+ROUND = {SMALL: 6, STRIP: 8, LARGE: 16}     # how round their corners are at most
+DOT = {SMALL: 2, STRIP: 2, LARGE: 3}        # how large a dot is in the looks of old machines
+KEEP = {LARGE: 8, "wide": 3}        # how many large pictures are held in memory
+KEEP_SMALL = 200
 WAITING = 16                        # requests that may queue up while scrolling
 
 
-def find(path):
-    """The picture for a music file: its own, or one lying next to it. A picture is itself."""
-    if os.path.splitext(path)[1].lower() in IMAGES:
-        try:
-            if os.path.getsize(path) <= tags.BIG:
-                with open(path, "rb") as f:
-                    return f.read()
-        except OSError:
-            pass
-        return None
-    raw = tags.picture(path)
-    if raw:
-        return raw
-    folder = os.path.dirname(path)
+def _read(path):
     try:
-        found = {os.path.splitext(n)[0].lower(): n for n in sorted(os.listdir(folder))
-                 if os.path.splitext(n)[1].lower() in IMAGES and not n.startswith(".")}
-        name = next((found[n] for n in NAMES if n in found), None)
-        if not name and len(found) == 1:
-            name = next(iter(found.values()))
-        if name and os.path.getsize(os.path.join(folder, name)) <= tags.BIG:
-            with open(os.path.join(folder, name), "rb") as f:
+        if os.path.getsize(path) <= tags.BIG:
+            with open(path, "rb") as f:
                 return f.read()
     except OSError:
         pass
     return None
 
 
+def _next_to(path):
+    """The path of the picture that lies next to a music file, or None."""
+    folder = os.path.dirname(path)
+    try:
+        found = {os.path.splitext(n)[0].lower(): n for n in sorted(os.listdir(folder))
+                 if os.path.splitext(n)[1].lower() in IMAGES and not n.startswith(".")}
+    except OSError:
+        return None
+    name = next((found[n] for n in NAMES if n in found), None)
+    if not name and len(found) == 1:
+        name = next(iter(found.values()))
+    return name and os.path.join(folder, name)
+
+
+def find(path):
+    """The pictures for a music file, best first: its own, then one lying next to it.
+    A picture is itself."""
+    if os.path.splitext(path)[1].lower() in IMAGES:
+        raw = _read(path)
+    else:
+        raw = tags.picture(path)
+        if raw:
+            yield raw
+        path = _next_to(path)
+        raw = path and _read(path)
+    if raw:
+        yield raw
+
+
 class Art:
     def __init__(self, gfx):
         self.g = gfx
-        self.ready = collections.OrderedDict()      # (path, size) -> texture or None
+        self.ready = collections.OrderedDict()      # what _key() gives -> texture or None
+        self.last = {}              # what steady() showed last, for each kind of picture
         self.wanted = []
         self.finished = collections.deque()
         self.lock = threading.Condition()
         self.busy = None
-        self.running = gfx.images
+        self.running = gfx.pictures.work
         self.thread = threading.Thread(target=self._work, daemon=True)
         if self.running:
             self.thread.start()
 
+    @staticmethod
+    def _key(path, size):
+        """Album art has the round corners of the theme, or its large dots."""
+        if isinstance(size, tuple):
+            return path, size, None
+        if G.LOOK == "smooth":
+            return path, size, min(G.CORNERS, ROUND[size])
+        return path, size, (G.LOOK, G.TEXT[:3] if G.LOOK == "dots" else None)
+
     def get(self, path, size):
         """The picture as a texture, or None while it loads or if there is none.
 
-        size is the side of a square, or ("wide", blur) for a full-screen background.
+        size is SMALL, STRIP or LARGE, or ("wide", blur) for a full-screen background.
         """
-        key = (path, size)
+        key = self._key(path, size)
         if key in self.ready:
             self.ready.move_to_end(key)
             return self.ready[key]
@@ -74,6 +97,20 @@ class Art:
                 self.lock.notify()
         return None
 
+    def steady(self, path, size):
+        """Like get(), for what is playing. The last picture stays until it is settled whether this one exists, so that
+        nothing jumps when the next song begins. Without a path there is no picture."""
+        kind = self._kind((path, size))
+        if not path:
+            self.last.pop(kind, None)
+            return None
+        picture = self.get(path, size)
+        if picture or self.known(path, size):
+            self.last[kind] = path, size
+        elif kind in self.last:
+            picture = self.get(*self.last[kind])
+        return picture
+
     def _work(self):
         while True:
             with self.lock:
@@ -83,20 +120,30 @@ class Art:
                 if not self.running:
                     return
                 self.busy = key = self.wanted.pop()
-            picture = None
+            picture, note = None, "none was found"
             try:
-                raw = find(key[0])
-                wide = isinstance(key[1], tuple)
-                shape = (W, H, key[1][1]) if wide else (key[1], key[1])
-                picture = self.g.decode(raw, *shape) if raw else None
+                for raw in find(key[0]):
+                    picture = self._decode(raw, *key[1:])
+                    if picture:             # if not, the next one may be of a kind that works
+                        break
+                    note = f"one of {len(raw)} bytes could not be opened, it begins {raw[:12].hex()}"
+                if not picture and key[1] == LARGE:         # what is playing: this helps to find out why
+                    print(f"art: {note} for {key[0]}", flush=True)
             except Exception as e:  # a strange picture must not end the thread
                 print(f"art: {e!r}", flush=True)
             with self.lock:
                 self.finished.append((key, picture))
 
+    def _decode(self, raw, size, style):
+        if isinstance(size, tuple):
+            return self.g.pictures.decode(raw, G.W, G.H, size[1])
+        if isinstance(style, tuple):
+            return self.g.pictures.in_dots(raw, size // DOT[size], *style)
+        return self.g.pictures.decode(raw, size, size, round=style)
+
     def known(self, path, size):
         """True once it is settled whether this picture exists."""
-        return (path, size) in self.ready or not self.running
+        return self._key(path, size) in self.ready or not self.running
 
     def forget(self, path):
         """The file has been replaced: load it again next time."""
@@ -109,14 +156,18 @@ class Art:
         while self.finished:
             key, picture = self.finished.popleft()
             if key in self.ready:
-                self.g.discard(picture)
+                self.g.pictures.discard(picture)
                 continue
-            self.ready[key] = self.g.adopt(picture) if picture else None
+            self.ready[key] = self.g.adopt(picture, sharp=isinstance(key[2], tuple))
             any_new = True
-            wide = [k for k, v in self.ready.items() if v and isinstance(k[1], tuple)]
-            for old in wide[:-KEEP_WIDE] + list(self.ready)[:max(0, len(self.ready) - KEEP)]:
-                self.g.forget(self.ready.pop(old, None))
+            kind = self._kind(key)
+            for old in [k for k in self.ready if self._kind(k) == kind][:-KEEP.get(kind, KEEP_SMALL)]:
+                self.g.forget(self.ready.pop(old))
         return any_new
+
+    @staticmethod
+    def _kind(key):
+        return "wide" if isinstance(key[1], tuple) else key[1]
 
     def close(self):
         with self.lock:

@@ -1,19 +1,23 @@
-"""Saved streams, settings, playlist files and folder browsing.
+"""Saved streams, playlists, settings, playlist files and folder browsing.
 
-A track is a dict: {"name", "url", "local"}. "url" is a web address or a file path.
+A track is a dict: {"name", "url", "local"}. "url" is a web address or a file path. Songs of the Library also have
+an "artist" and an "album".
 """
 
 import json
 import os
 import re
+import unicodedata
 from urllib.parse import unquote, urlsplit
+
+from . import equalizer
 
 AUDIO = {
     "mp3", "mp2", "aac", "m4a", "m4b", "mp4", "m4v", "ogg", "oga", "opus", "flac", "wav",
     "wma", "aif", "aiff", "ape", "wv", "tta", "mka", "mkv", "webm", "mov", "ac3", "dts",
     "amr", "caf", "au", "ts", "3gp",
 }
-PLAYLISTS = {"m3u", "m3u8", "pls", "hls"}
+PLAYLISTS = {"m3u", "m3u8", "pls", "hls", "asx", "wax", "wvx"}
 IMAGES = {"jpg", "jpeg", "png", "webp"}
 WEB = ("http://", "https://", "rtmp://", "rtmps://", "rtsp://", "mms://", "mmsh://")
 ROOTS = [("SD card 1", "/mnt/mmc"), ("SD card 2", "/mnt/sdcard"), ("USB drive", "/mnt/usb")]
@@ -33,13 +37,29 @@ def natural(text):
             for p in re.split(r"(\d+)", text) if p]
 
 
+def plain(text):
+    """For comparing in a search: without capitals and accents."""
+    if text.isascii():
+        return text.lower()
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).lower()
+
+
+def nice_path(path):
+    """A path that begins with the name of its card."""
+    for name, root in ROOTS:
+        if path == root or path.startswith(root + os.sep):
+            return name + path[len(root):]
+    return path
+
+
 def is_web(address):
     return address.lower().startswith(WEB)
 
 
 def clean_address(text):
     """Return a playable web address, or None if it does not look like one."""
-    text = "".join(text.split())
+    # The question begins with "https://", and some type a whole address behind that.
+    text = re.sub(r"^https?://(?=[a-z]+://)", "", "".join(text.split()), flags=re.I)
     if text.lower().startswith("icy://"):
         text = "http://" + text[6:]
     if "://" not in text:
@@ -77,12 +97,12 @@ def _decode(raw):
     return raw.decode("latin-1")
 
 
-def _track(entry, name, folder):
+def _track(entry, name, folder, group=""):
     entry = entry.strip()
     if not entry:
         return None
     if is_web(entry):
-        return {"name": name or name_from(entry), "url": entry, "local": False}
+        return {"name": name or name_from(entry), "url": entry, "local": False, "group": group}
     if entry.lower().startswith("file://"):
         entry = unquote(entry[7:])
     elif "://" in entry:
@@ -107,16 +127,29 @@ def read_playlist(path):
                 (files if m[1].lower() == "file" else titles)[int(m[2])] = m[3].strip()
         for n in sorted(files):
             tracks.append(_track(files[n], titles.get(n, ""), folder))
+    elif re.match(r"\s*(<\?xml[^>]*>\s*)?<asx\b", text, re.I):
+        name, wanted = "", True         # of several addresses in one entry, all but the first are only spare ones
+        parts = r"""<(entry)\b|<title>([^<]*)</title>|<ref\b[^>]*\bhref\s*=\s*["']?([^"'>\s]+)"""
+        for m in re.finditer(parts, text, re.I):
+            if m[1]:
+                wanted = True
+            elif m[3] is None:
+                name = m[2].replace("&amp;", "&").strip()
+            elif wanted:
+                tracks.append(_track(m[3].replace("&amp;", "&"), name, folder))
+                wanted = False
     else:
-        name = ""
+        name = group = ""
         for line in text.splitlines():
             line = line.strip()
             if line.upper().startswith("#EXTINF"):
                 # The name follows the first comma that is outside quotes.
                 name = re.sub(r'"[^"]*"', "", line).partition(",")[2].strip()
+                m = re.search(r'group-title="([^"]*)"', line, re.I)
+                group = m[1].strip() if m else ""
             elif line and not line.startswith("#"):
-                tracks.append(_track(line, name, folder))
-                name = ""
+                tracks.append(_track(line, name, folder, group))
+                name = group = ""
     return [t for t in tracks if t]
 
 
@@ -180,7 +213,8 @@ def export(streams, folder):
     """Write streams to a new .m3u file in this folder. Returns its path."""
     lines = ["#EXTM3U"]
     for s in streams:
-        lines += ["#EXTINF:-1," + " ".join(s["name"].split()), s["url"].strip()]
+        group = ' group-title="' + s["group"].replace('"', "'") + '"' if s.get("group") else ""
+        lines += [f"#EXTINF:-1{group}," + " ".join(s["name"].split()), s["url"].strip()]
     n = 1
     while True:
         path = os.path.join(folder, "SlangPlayer" + (f" {n}" if n > 1 else "") + ".m3u")
@@ -195,57 +229,111 @@ def export(streams, folder):
 
 
 class Store:
-    """Saved streams and settings, kept in the app's data folder."""
+    """Saved streams, playlists and settings, kept in the app's data folder."""
 
-    DEFAULTS = {"shuffle": False, "repeat": "off", "screen_off": 2, "folder": None,
-                "theme": "Snake", "backdrop": "theme", "blur": 4, "fade": 70, "theme_blur": 0, "visual": "bars"}
+    DEFAULTS = {"shuffle": False, "repeat": "off", "screen_off": 2, "folder": None, "theme": "Snake",
+                "backdrop": "theme", "blur": 4, "fade": 70, "theme_blur": 0, "visual": "bars", "eq": {}, "presets": [],
+                "snake": {}}
 
     def __init__(self, folder):
         self.path = os.path.join(folder, "streams.json")
+        self.lists_path = os.path.join(folder, "playlists.json")
         self.streams = []
-        self.settings = dict(self.DEFAULTS)
+        # The first one is always there and holds the favorite songs.
+        self.playlists = [{"id": 0, "name": "Favorites", "songs": []}]
+        self.settings = {key: type(value)(value) if isinstance(value, (dict, list)) else value
+                         for key, value in self.DEFAULTS.items()}
+        self.scores = []            # the best results in the hidden game: [who, points, seconds], the best first
+        self.feats = []             # what was achieved in it
+        self.initials = ""          # the last ones that were given for a high score
+        self._open(self.path, self._read)
+        self._open(self.lists_path, self._read_lists)
+        self.eq = equalizer.read(self.settings["eq"])
+        self.presets = [equalizer.read(p) for p in self.settings["presets"]]
+        self.favorites = set()      # the addresses of all favorites, both streams and songs
+        self.count_favorites()
+
+    @staticmethod
+    def _open(path, read):
         try:
-            with open(self.path, encoding="utf-8") as f:
-                saved = json.load(f)
-            for s in saved["streams"]:
-                self.streams.append({"name": str(s["name"]), "url": str(s["url"]),
-                                     "auto": bool(s.get("auto")), "local": False})
-            for key in self.DEFAULTS:
-                value = saved.get("settings", {}).get(key, self.DEFAULTS[key])
-                if key == "folder" or type(value) is type(self.DEFAULTS[key]):
-                    self.settings[key] = value
-            for key in ("blur", "theme_blur"):
-                self.settings[key] = max(0, min(5, self.settings[key]))
-            self.settings["fade"] = max(0, min(100, self.settings["fade"]))
+            with open(path, encoding="utf-8") as f:
+                read(json.load(f))
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            print(f"could not read saved streams: {e}", flush=True)
+            print(f"could not read {os.path.basename(path)}: {e}", flush=True)
             try:
-                os.replace(self.path, self.path + ".damaged")
+                os.replace(path, path + ".damaged")
             except OSError:
                 pass
 
-    def save(self):
-        """Write to a new file first, so a flat battery cannot destroy the list."""
-        streams = [{k: s[k] for k in ("name", "url", "auto")} for s in self.streams]
-        temp = self.path + ".new"
+    def _read(self, saved):
+        for s in saved["streams"]:
+            self.streams.append({
+                "name": str(s["name"]), "url": str(s["url"]), "auto": bool(s.get("auto")), "local": False,
+                "group": str(s.get("group") or ""), "favorite": bool(s.get("favorite"))})
+        for key in self.DEFAULTS:
+            value = saved.get("settings", {}).get(key, self.DEFAULTS[key])
+            if key == "folder" or type(value) is type(self.DEFAULTS[key]):
+                self.settings[key] = value
+        s = self.settings
+        for key in ("blur", "theme_blur"):
+            s[key] = max(0, min(5, s[key]))
+        s["fade"] = max(0, min(100, s["fade"]))
+        s["presets"] = [p for p in s["presets"] if isinstance(p, dict)]
+        if s["shuffle"] and s["repeat"] == "one":       # up to 0.3.3 both could be on
+            s["repeat"] = "all"
+        snake = s["snake"]
+        self.initials = str(snake.get("initials", ""))[:3]
+        self.scores = [[str(who), int(points), int(seconds)] for who, points, seconds in snake.get("scores", [])]
+        self.feats = [str(f) for f in snake.get("feats", [])]
+
+    def _read_lists(self, saved):
+        lists = [{"id": int(p["id"]), "name": str(p["name"]), "songs": [
+            {"name": str(s["name"]), "url": str(s["url"]), "local": True, "artist": str(s.get("artist", "")),
+             "album": str(s.get("album", ""))} for s in p["songs"]]} for p in saved["playlists"]]
+        self.playlists[0]["songs"] = next((p["songs"] for p in lists if p["id"] == 0), [])
+        self.playlists += [p for p in lists if p["id"] != 0]
+
+    @staticmethod
+    def _write(path, data):
+        """Write to a new file first, so a flat battery cannot destroy the old one."""
         try:
-            with open(temp, "w", encoding="utf-8") as f:
-                json.dump({"streams": streams, "settings": self.settings}, f, indent=1,
-                          ensure_ascii=False)
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1, ensure_ascii=False)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(temp, self.path)
+            os.replace(path + ".new", path)
             return True
         except OSError as e:
             print(f"could not save: {e}", flush=True)
             return False
 
-    def add(self, url, name=""):
+    def save(self):
+        self.count_favorites()
+        self.settings.update(eq=self.eq, presets=self.presets,
+                             snake={"initials": self.initials, "scores": self.scores, "feats": self.feats})
+        return self._write(self.path, {
+            "streams": [{k: s[k] for k in ("name", "url", "auto", "group", "favorite")} for s in self.streams],
+            "settings": self.settings})
+
+    def save_lists(self):
+        self.count_favorites()
+        return self._write(self.lists_path, {"playlists": [
+            {**p, "songs": [{k: s.get(k, "") for k in ("name", "url", "artist", "album")} for s in p["songs"]]}
+            for p in self.playlists]})
+
+    def count_favorites(self):
+        self.favorites = {s["url"] for s in self.streams if s["favorite"]}
+        self.favorites |= {s["url"] for s in self.playlists[0]["songs"]}
+
+    def playlist(self, number):
+        return next((p for p in self.playlists if p["id"] == number), None)
+
+    def add(self, url, name="", group=""):
         """Add a stream. Returns False if the address is already saved."""
         if any(s["url"] == url for s in self.streams):
             return False
-        self.streams.append({"name": name or name_from(url), "url": url, "auto": not name,
-                             "local": False})
+        self.streams.append({"name": name or name_from(url), "url": url, "auto": not name, "local": False,
+                             "group": group, "favorite": False})
         return True

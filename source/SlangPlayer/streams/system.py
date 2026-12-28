@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 
 
 def _text(folder, name):
@@ -13,6 +14,11 @@ def _text(folder, name):
             return f.read().strip()
     except OSError:
         return ""
+
+
+def _write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
 
 
 def to_percent(dbm):
@@ -43,6 +49,7 @@ class System:
         self.wifi = None            # the latest level, for the screen
         self.asking = None
         self.power_signs = ""       # what the log last said about the charger
+        self.motor = None           # where to turn it on, with what, and with what it goes off again
 
     def battery(self, base="/sys/class/power_supply", muos="/run/muos/battery"):
         """Return (percent, is_plugged_in), or None."""
@@ -82,6 +89,28 @@ class System:
         except (OSError, subprocess.SubprocessError, ValueError):
             report = ""
         self.wifi = wifi_level(report, _text("/proc/net", "wireless"))
+
+    def buzz(self, seconds, muos="/opt/muos/device/config/board"):
+        """Let the motor run for a moment as muOS itself does it, if this device has one."""
+        if self.motor is None:
+            path = _text(muos, "rumble")
+            self.motor = (path, *(_text(muos, "rumble_values").split() + ["1", "0"])[:2]) \
+                if path.startswith("/sys/") and os.access(path, os.W_OK) else ()
+            print(f"motor: {path if self.motor else 'none'}", flush=True)
+        if self.motor:
+            # Not a daemon, as nothing would turn it off if the app were closed in this moment.
+            threading.Thread(target=self._buzz, args=(seconds, *self.motor)).start()
+
+    @staticmethod
+    def _buzz(seconds, path, on, off):
+        try:
+            try:
+                _write(path, on)
+                time.sleep(seconds)
+            finally:
+                _write(path, off)
+        except OSError as e:
+            print(f"motor: {e}", flush=True)
 
     def _script(self, name, *args):
         try:

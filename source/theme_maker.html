@@ -10,14 +10,15 @@
 @media (prefers-color-scheme: dark) { :root { --bg: #14161a; --card: #1e2127; --ink: #eceef2; --soft: #a3abb8; --edge: #383d47; --key: #6db3f2; --key-ink: #0d1720; --bad: #ff9d75; --good: #7fd09a; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 28px; align-items: start; }
 header { grid-column: 1 / -1; }
-h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
+h1 { display: flex; align-items: center; gap: 12px; font-size: 26px; line-height: 1.2; margin: 0 0 8px; }
 h2 { font-size: 17px; margin: 0 0 12px; }
 p { margin: 0; color: var(--soft); max-width: 65ch; }
 section { padding: 0 0 22px; margin: 0 0 22px; border-bottom: 1px solid var(--edge); }
 section:last-child { border: 0; margin: 0; }
 label, .label { display: block; font-weight: 600; font-size: 15px; }
+label span { font-weight: 400; color: var(--soft); }
 small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; }
 input[type=text], select { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 10px; margin-top: 4px; min-height: 42px; }
 input[type=range] { width: 100%; accent-color: var(--key); margin: 6px 0 0; height: 28px; }
@@ -31,31 +32,53 @@ button.main { background: var(--key); color: var(--key-ink); border-color: var(-
 .color input[type=color] { width: 48px; height: 42px; padding: 2px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); cursor: pointer; }
 .color input[type=text] { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
 .color input.wrong { border-color: var(--bad); }
+.part { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 3em; gap: 10px; align-items: center; min-height: 38px; }
+.part input[type=range] { margin: 0; }
+.part output { text-align: right; color: var(--soft); font-size: 14px; }
 .hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
 [hidden] { display: none !important; }
-.view { position: sticky; top: 20px; }
-canvas { display: block; width: 100%; max-width: 640px; border-radius: 6px; outline: 1px solid var(--edge); }
+.side { position: sticky; top: 20px; display: grid; gap: 14px 18px; grid-template: "small tall" auto "actions tall" 1fr "steps steps" auto / minmax(0, 1fr) 250px; }
+.view { display: contents; }
+.small { grid-area: small; }
+#phone { grid-area: tall; }
+.actions { grid-area: actions; }
+.steps { grid-area: steps; display: grid; gap: 14px 28px; grid-template-columns: 1fr 1fr; }
+canvas { display: block; width: 100%; border-radius: 6px; outline: 1px solid var(--edge); }
+#phone { border-radius: 16px; }
+canvas.movable { cursor: grab; touch-action: none; }
+canvas.movable:active { cursor: grabbing; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tabs button[aria-pressed=true] { border-color: var(--key); color: var(--key); }
-#checks { margin-top: 14px; }
 #checks ul { margin: 6px 0 0; padding-left: 20px; }
 #checks .bad { color: var(--bad); font-weight: 600; }
 #checks .good { color: var(--good); font-weight: 600; }
 #note { min-height: 24px; margin-top: 10px; font-weight: 600; color: var(--ink); }
+.steps h2 { margin-bottom: 2px; }
+.steps small { grid-column: 1 / -1; }
+.steps a { color: var(--key); }
 ol { margin: 6px 0 0; padding-left: 22px; color: var(--soft); }
 code { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; }
 body.drop { outline: 4px dashed var(--key); outline-offset: -8px; }
+@media (max-width: 1080px) { .steps { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
-  main { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .view { position: static; order: -1; }
-  header { order: -2; }
+  main { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+  .side { display: contents; }
+  /* The previews stay in sight above the controls. */
+  .view { order: 1; display: grid; grid-template: "tall small" auto / 132px minmax(0, 1fr); gap: 12px; align-items: start; background: var(--bg); padding: 10px 0; }
+  .actions { order: 2; }
+  #controls { order: 3; }
+  .steps { order: 4; }
+  .tabs button { padding: 4px 8px; min-height: 38px; font-size: 14px; flex: 1 1 40%; }
 }
+@media (max-width: 860px) and (min-height: 600px) { .view { position: sticky; top: 0; z-index: 1; } }
+@media (min-width: 560px) and (max-width: 860px) { .view { grid-template-columns: 150px minmax(0, 360px); } }
 </style>
 </head>
 <body>
 <main>
 <header>
-  <h1><img src="LOGO" alt="" width="52" height="52" style="vertical-align: middle; margin: 0 12px 4px 0">SlangPlayer Theme Maker</h1>
-  <p>Pick colors, add a picture if you like, then save the theme and copy it to your handheld. This page works offline and nothing you add leaves your computer.</p>
+  <h1><img src="LOGO" alt="" width="52" height="52">SlangPlayer Theme Maker</h1>
+  <p id="about">Pick colors, add a picture if you like, then save the theme and copy it to your handheld or phone. This page works offline and nothing you add leaves your computer.</p>
 </header>
 
 <div id="controls">
@@ -97,32 +120,57 @@ body.drop { outline: 4px dashed var(--key); outline-offset: -8px; }
       <button type="button" id="no-picture" hidden>Remove</button>
     </div>
     <div id="picture-options" hidden>
-      <div class="field"><label for="dim">Fade into background color: <span id="dim-value"></span></label><input type="range" id="dim" min="0" max="95"></div>
-      <div class="field"><label for="zoom">Zoom</label><input type="range" id="zoom" min="100" max="400"></div>
-      <div class="field"><label for="px">Left and right</label><input type="range" id="px" min="0" max="100"></div>
-      <div class="field"><label for="py">Up and down</label><input type="range" id="py" min="0" max="100"></div>
-      <div class="field"><label for="blur">Blur</label><input type="range" id="blur" min="0" max="20"></div>
-      <div class="field"><label for="opacity">Bars at the top and bottom, solid: <span id="opacity-value"></span></label><input type="range" id="opacity" min="20" max="100"></div>
+      <p class="field">Drag it in a preview to move it, or use these:</p>
+      <div class="field"><label for="zoom">Zoom: <span id="zoom-value"></span></label><input type="range" id="zoom" min="0" max="1000"></div>
+      <div class="field"><label for="across">Left and right: <span id="across-value"></span></label><input type="range" id="across" min="0" max="1000"></div>
+      <div class="field"><label for="down">Up and down: <span id="down-value"></span></label><input type="range" id="down" min="0" max="1000"></div>
+      <div class="field"><label for="blur">Blur: <span id="blur-value"></span></label><input type="range" id="blur" min="0" max="100"></div>
+      <div class="field"><label for="dim">Transparency: <span id="dim-value"></span></label><input type="range" id="dim" min="0" max="95"></div>
     </div>
+  </section>
+
+  <section>
+    <h2>Transparency</h2>
+    <p>The more transparent a part is, the more of the background shows through it.</p>
+    <div id="parts" class="field"></div>
   </section>
 </div>
 
-<div class="view">
-  <div class="row tabs" id="screens" style="margin: 0 0 12px"></div>
-  <canvas id="screen" width="640" height="480" role="img" aria-label="Preview of the theme on the handheld"></canvas>
-  <div id="checks" aria-live="polite"></div>
-  <div class="row">
-    <button type="button" class="main" id="save">Save theme file</button>
-    <button type="button" id="fix" hidden>Fix hard-to-read colors</button>
+<div class="side">
+  <div class="view">
+    <canvas id="phone" width="780" height="1688" role="img" aria-label="Preview of the theme on a phone"></canvas>
+    <div class="small">
+      <canvas id="screen" width="640" height="480" role="img" aria-label="Preview of the theme on the handheld"></canvas>
+      <div class="tabs" id="screens"></div>
+    </div>
   </div>
-  <div id="note" role="status"></div>
-  <h2 style="margin-top: 18px">Put it on the handheld</h2>
-  <ol>
-    <li>Make a folder called <code>Themes</code> on the SD card, if there is none.</li>
-    <li>Copy the saved <code>.pstheme</code> file into it.</li>
-    <li>In SlangPlayer, open the menu (SELECT), choose Theme, and press A on your theme.</li>
-  </ol>
-  <small style="margin-top: 18px">SlangPlayer is developed by <a href="https://github.com/SYZYGY92/SlangPlayer" target="_blank" rel="noopener" style="color: var(--key)">SYZYGY92</a>.</small>
+  <div class="actions">
+    <div id="checks" aria-live="polite"></div>
+    <div class="row">
+      <button type="button" class="main" id="save">Save theme file</button>
+      <button type="button" id="fix" hidden>Fix hard-to-read colors</button>
+    </div>
+    <div id="note" role="status"></div>
+  </div>
+  <div class="steps" id="steps">
+    <div>
+      <h2>Put it on the handheld</h2>
+      <ol>
+        <li>Make a folder called <code>Themes</code> on the SD card, if there is none.</li>
+        <li>Copy the saved <code>.pstheme</code> file into it.</li>
+        <li>In SlangPlayer, open the menu (SELECT), choose Theme, and press A on your theme.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Put it on an Android phone</h2>
+      <ol>
+        <li>Copy the saved <code>.pstheme</code> file to the phone.</li>
+        <li>In SlangPlayer, tap the snake at the top right and choose Theme.</li>
+        <li>Choose "Add a theme file", and then your file.</li>
+      </ol>
+    </div>
+    <small>SlangPlayer is developed by <a href="https://github.com/SYZYGY92/SlangPlayer" target="_blank" rel="noopener">SYZYGY92</a>.</small>
+  </div>
 </div>
 </main>
 
@@ -131,22 +179,29 @@ body.drop { outline: 4px dashed var(--key); outline-offset: -8px; }
 const BUILT_IN = /*THEMES*/[];
 const COLORS = [
   ["background", "Background", "Behind everything"],
-  ["panel", "Bars and keys", "Top bar, button help, keyboard"],
+  ["panel", "Header and bars", "The top bar and button help"],
   ["line", "Lines", "Dividers, menu border, unfilled progress"],
-  ["select", "Selected row", "The row you are on"],
-  ["select_text", "Selected text", "Text on the selected row"],
-  ["accent", "Accent", "Active tab, progress, icons"],
-  ["text", "Main text", "Names and titles"],
-  ["soft", "Quiet text", "Details and button help"],
-  ["warn", "Warnings", "Errors and low battery"],
+  ["select", "Selection and buttons", "The row you are on, the play button"],
+  ["select_text", "Text on those", "And the signs on buttons"],
+  ["accent", "Accent", "Active tab, progress, what is playing"],
+  ["visual", "Visual", "Bars and waves of the sound"],
+  ["text", "Text", "Names and titles"],
+  ["soft", "Small text", "Details and button help"],
+  ["warn", "Warnings", "Errors, and the peaks of the sound"],
 ];
+/** What can be transparent besides the picture. */
+const PARTS = [["panel", "Header and bars"], ["visual", "Visual"], ["art", "Album art"], ["menu", "Menus"], ["select", "Selection and buttons"],
+  ["select_text", "Text on those"], ["shadow", "Shadows"], ["text", "Text"], ["soft", "Small text"], ["accent", "Accent"], ["line", "Lines"], ["warn", "Warnings"]];
+const HANDHELD = { w: 640, h: 480 }, PHONE = { w: 390, h: 844 };
 const $ = id => document.getElementById(id);
-const ctx = $("screen").getContext("2d");
-let theme, picture = null, crop, view = "Library";
+const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+let ctx = $("screen").getContext("2d");
+let theme, picture = null, frame, view = "Library";
 
 // -- color math ------------------------------------------------------------
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+const byte = v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0");
+const hex = c => "#" + c.map(byte).join("");
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function light(c) {
   const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -166,75 +221,170 @@ function hueOf([r, g, b]) {
   const h = hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d;
   return (h * 60 + 360) % 360;
 }
+/** The visual has the color of the accent as long as it has none of its own. */
+const colorOf = key => theme.colors[key] ?? theme.colors.accent;
+/** How much of a part is seen, from 0 to 1. */
+const solid = key => (key === "panel" ? theme.panel_opacity : theme.opacity[key] ?? 100) / 100;
+/** How well a color can be told from the worst of what it lies on. It may let some of that through. */
+const worst = (color, on, seen) => Math.min(...on.map(b => contrast(mix(b, color, seen), b)));
 /** Move a color toward white or black until it can be read on every one of these. */
-function readable(color, on, least) {
-  const worst = c => Math.min(...on.map(b => contrast(c, b)));
-  if (worst(color) >= least) return color;
-  const end = worst([255, 255, 255]) > worst([0, 0, 0]) ? [255, 255, 255] : [0, 0, 0];
-  for (let t = 0.05; t < 1; t += 0.05) if (worst(mix(color, end, t)) >= least) return mix(color, end, t);
+function readable(color, on, least, seen = 1) {
+  if (worst(color, on, seen) >= least) return color;
+  const end = worst([255, 255, 255], on, seen) > worst([0, 0, 0], on, seen) ? [255, 255, 255] : [0, 0, 0];
+  for (let t = 0.05; t < 1; t += 0.05) if (worst(mix(color, end, t), on, seen) >= least) return mix(color, end, t);
   return end;
 }
 
 // -- the background picture ------------------------------------------------
-const back = document.createElement("canvas");
-back.width = 640; back.height = 480;
+const MOST = 400;
+function canvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return c;
+}
+/**
+ * Where the picture lies on a screen. Both versions of SlangPlayer do the same, so it looks alike there. At a zoom of 100 the
+ * picture just fills a screen of any shape, and below that more of it is seen, down to all of it. x and y say which place of
+ * it, in percent, comes to the middle of the screen, as far as its edges allow.
+ */
+function fit(screen) {
+  const { width, height } = picture, wide = screen.w / width, high = screen.h / height;
+  const fill = Math.max(wide, high), least = Math.min(wide, high) / fill * 100;
+  const zoom = clamp(frame.zoom, least, MOST), w = width * fill * zoom / 100, h = height * fill * zoom / 100;
+  return { zoom, least, w, h, x: within(screen.w / 2 - w * frame.x / 100, w, screen.w), y: within(screen.h / 2 - h * frame.y / 100, h, screen.h) };
+}
+const within = (edge, size, room) => clamp(edge, Math.min(0, room - size), Math.max(0, room - size));
+/** 0 stands for the whole picture on any screen. */
+const kept = (zoom, least) => least >= 99 ? Math.max(zoom, 100) : zoom <= least * 1.002 ? 0 : zoom;
+/** What comes to the middle if the picture has its left or upper edge there. If it just fits, nothing changes. */
+const middle = (edge, size, room, before) => Math.abs(room - size) < 1 ? before : (room / 2 - within(edge, size, room)) / size * 100;
+
+/** A finger or the mouse moves the picture on one of the screens, and two fingers zoom it around the point between them. */
+function movePicture(screen, x, y, by, at) {
+  const now = fit(screen), zoom = clamp(now.zoom * by, now.least, MOST), grown = zoom / now.zoom;
+  frame.zoom = kept(zoom, now.least);
+  frame.x = middle(at.x - (at.x - now.x) * grown + x, now.w * grown, screen.w, frame.x);
+  frame.y = middle(at.y - (at.y - now.y) * grown + y, now.h * grown, screen.h, frame.y);
+}
+/** The sliders move the picture along the way it has on that screen where it is the longer one. */
+function way(side, size) {
+  const ways = [PHONE, HANDHELD].map(s => { const f = fit(s); return { edge: f[side], size: f[size], room: s[size] }; });
+  const free = w => Math.abs(w.room - w.size) / w.room;
+  const w = free(ways[1]) > free(ways[0]) ? ways[1] : ways[0];
+  return { at: free(w) < 0.005 ? null : w.edge / (w.room - w.size), to: part => (w.room / 2 - (w.room - w.size) * part) / w.size * 100 };
+}
+const lowest = () => Math.min(fit(PHONE).least, fit(HANDHELD).least);
+
+function copy(image, w, h) {
+  const c = canvas(w, h);
+  c.getContext("2d", { willReadFrequently: true }).drawImage(image, 0, 0, w, h);
+  return c;
+}
+/** Mixes each dot with those beside it. The rows come out as columns, so that doing this twice does it both ways. */
+function smear(from, w, h, parts) {
+  const to = new Uint8Array(from.length), beside = (parts.length - 1) * 2, long = w * 4;
+  const row = new Uint8Array(long + 2 * beside);         // with its first and last dot repeated beside it
+  for (let y = 0; y < h; y++) {
+    const start = y * long;
+    row.set(from.subarray(start, start + long), beside);
+    for (let i = 0; i < beside; i++) { row[i] = from[start + i % 4]; row[beside + long + i] = from[start + long - 4 + i % 4]; }
+    for (let x = 0; x < w; x++) {
+      let a = 32768, b = 32768, c = 32768, d = 32768;
+      for (let n = 0, i = x * 4; n < parts.length; n++, i += 4) {
+        const part = parts[n];
+        a += row[i] * part; b += row[i + 1] * part; c += row[i + 2] * part; d += row[i + 3] * part;
+      }
+      const i = (x * h + y) * 4;
+      to[i] = a >> 16; to[i + 1] = b >> 16; to[i + 2] = c >> 16; to[i + 3] = d >> 16;
+    }
+  }
+  return to;
+}
+/** The picture out of focus. Nothing small is left in it then, so a small copy shows as much and is made at once. */
+function soft() {
+  if (picture.blur === frame.blur) return picture.soft;
+  picture.blur = frame.blur;
+  const far = 20 / 554 * Math.sqrt(picture.width * picture.height) * (frame.blur / 100) ** 2.5;
+  if (far < 0.3) return picture.soft = picture.sharp;
+  const by = Math.min(1, 1.6 / far), wide = Math.max(1, Math.round(picture.width * by)), high = Math.max(1, Math.round(picture.height * by));
+  let small = picture.sharp, w = picture.width, h = picture.height;
+  while (w >= wide * 2 && h >= high * 2) small = copy(small, w >>= 1, h >>= 1);
+  small = copy(small, wide, high);
+  const spread = far * wide / picture.width, reach = Math.ceil(spread * 3);
+  const bell = Array.from({ length: reach * 2 + 1 }, (_, n) => Math.exp(-((n - reach) ** 2) / (2 * spread * spread)));
+  const all = bell.reduce((a, b) => a + b), parts = Int32Array.from(bell, v => Math.round(v / all * 65536));
+  parts[reach] += 65536 - parts.reduce((a, b) => a + b);
+  const c = small.getContext("2d"), dots = c.getImageData(0, 0, wide, high), { data } = dots;
+  // What is not there must not mix its color into the rest.
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 255) for (let n = i; n < i + 3; n++) data[n] = data[n] * data[i + 3] / 255;
+  const done = smear(smear(data, wide, high, parts), high, wide, parts);
+  for (let i = 0; i < data.length; i += 4) if (done[i + 3] < 255) for (let n = i; n < i + 3; n++) done[n] = Math.min(255, done[n] * 255 / (done[i + 3] || 1));
+  data.set(done);
+  c.putImageData(dots, 0, 0);
+  return picture.soft = small;
+}
+const back = canvas(640, 480), upright = canvas(390, 844);
 let samples = [];
 function renderBack() {
   samples = [];
   if (!picture) return;
-  const c = back.getContext("2d", { willReadFrequently: true });
-  const scale = Math.max(640 / picture.width, 480 / picture.height) * crop.zoom / 100;
-  const w = picture.width * scale, h = picture.height * scale;
-  c.fillStyle = theme.colors.background;
-  c.fillRect(0, 0, 640, 480);
-  // A blur also softens the edges, so draw a little beyond them.
-  const m = crop.blur * 2;
-  c.filter = crop.blur ? `blur(${crop.blur}px)` : "none";
-  c.drawImage(picture, -m + (640 - w) * crop.x / 100, -m + (480 - h) * crop.y / 100, w + 2 * m, h + 2 * m);
-  c.filter = "none";
-  const data = c.getImageData(0, 0, 640, 480).data;
-  for (let y = 12; y < 480; y += 24) for (let x = 12; x < 640; x += 24) {
-    const i = (y * 640 + x) * 4;
-    samples.push([data[i], data[i + 1], data[i + 2]]);
+  for (const [screen, on] of [[HANDHELD, back], [PHONE, upright]]) {
+    const c = on.getContext("2d", { willReadFrequently: true }), f = fit(screen);
+    c.fillStyle = theme.colors.background;
+    c.fillRect(0, 0, screen.w, screen.h);
+    c.imageSmoothingQuality = "high";
+    c.drawImage(soft(), f.x, f.y, f.w, f.h);
+    const data = c.getImageData(0, 0, screen.w, screen.h).data;
+    for (let y = 12; y < screen.h; y += 24) for (let x = 12; x < screen.w; x += 24) {
+      const i = (y * screen.w + x) * 4;
+      samples.push([data[i], data[i + 1], data[i + 2]]);
+    }
   }
 }
 /** The colors that text can end up on: the plain one, or the darkest and lightest of the picture. */
-function backdrops(over) {
+function backdrops() {
   const base = rgb(theme.colors.background);
-  if (!picture) return [over || base];
+  if (!picture) return [base];
   const seen = samples.map(s => mix(s, base, theme.dim / 100)).sort((a, b) => light(a) - light(b));
-  const ends = [seen[Math.floor(seen.length * 0.04)], seen[Math.floor(seen.length * 0.96)]];
-  return over ? ends.map(e => mix(e, over, theme.panel_opacity / 100)) : ends;
+  return [seen[Math.floor(seen.length * 0.04)], seen[Math.floor(seen.length * 0.96)]];
 }
 
 // -- readability -----------------------------------------------------------
 function rules() {
-  const c = Object.fromEntries(Object.entries(theme.colors).map(([k, v]) => [k, rgb(v)]));
-  const plain = backdrops(), bars = backdrops(c.panel);
-  return [["text", [...plain, ...bars, c.background], 4.5, "Main text"], ["soft", [...plain, ...bars, c.background], 4.5, "Quiet text"],
-    ["accent", [...plain, ...bars, c.background], 3, "Accent"], ["warn", [...plain, c.background], 3, "Warnings"],
-    ["select_text", [c.select], 4.5, "Selected text"]]
-    .map(([key, on, least, label]) => ({ key, on, least, label, now: Math.min(...on.map(b => contrast(c[key], b))) }));
+  const c = Object.fromEntries(COLORS.map(([k]) => [k, rgb(colorOf(k))]));
+  const plain = backdrops(), bars = plain.map(b => mix(b, c.panel, solid("panel")));
+  const menus = plain.map(b => mix(mix(b, mix([0, 0, 0], c.background, 1 - solid("menu")), 0.6), c.background, solid("menu")));
+  const all = [...plain, ...bars, ...menus];
+  return [["text", all, 4.5, "Text"], ["soft", all, 4.5, "Small text"], ["accent", all, 3, "Accent"], ["warn", [...plain, ...menus], 3, "Warnings"],
+    ["select_text", plain.map(b => mix(b, c.select, solid("select"))), 4.5, "Text on the selection and buttons"]]
+    .map(([key, on, least, label]) => ({ key, on, least, label, now: worst(c[key], on, solid(key)) }));
 }
+const hard = () => rules().filter(r => r.now < r.least);
 function showChecks() {
-  const bad = rules().filter(r => r.now < r.least);
+  const bad = hard();
   $("fix").hidden = !bad.length;
   $("checks").innerHTML = bad.length
     ? `<span class="bad">Hard to read on a small screen:</span><ul>${bad.map(r => `<li>${r.label}</li>`).join("")}</ul>`
     : `<span class="good">All text is easy to read.</span>`;
 }
 function fix() {
-  for (const r of rules()) if (r.now < r.least) theme.colors[r.key] = hex(readable(rgb(theme.colors[r.key]), r.on, r.least + 0.1));
+  const mend = () => { for (const r of hard()) theme.colors[r.key] = hex(readable(rgb(theme.colors[r.key]), r.on, r.least + 0.1, solid(r.key))); };
+  mend();
+  // No color helps text that is hardly there.
+  for (const r of hard()) delete theme.opacity[r.key];
+  mend();
   // A busy picture can make every color fail somewhere. Fading it is the only cure.
-  while (picture && theme.dim < 95 && rules().some(r => r.now < r.least)) {
-    theme.dim += 5;
-    for (const r of rules()) if (r.now < r.least) theme.colors[r.key] = hex(readable(rgb(theme.colors[r.key]), r.on, r.least + 0.1));
-  }
+  while (picture && theme.dim < 95 && hard().length) { theme.dim += 5; mend(); }
   refresh();
 }
 
-// -- drawing the handheld's screens ----------------------------------------
+// -- drawing the screens ---------------------------------------------------
 const FONT = '"DejaVu Sans", Verdana, "Segoe UI", sans-serif';
+/** The colors to draw with, which end with how solid they are. */
+let c = {};
+const shades = () => Object.fromEntries(COLORS.map(([k]) => [k, colorOf(k) + byte(solid(k) * 255)]));
+/** The same color with only a part of its strength. */
+const weaker = (color, part) => color.slice(0, 7) + byte(parseInt(color.slice(7) || "ff", 16) * part);
 function box(x, y, w, h, color, alpha = 1, r = 0) {
   if (w <= 0 || h <= 0) return;
   ctx.globalAlpha = alpha;
@@ -253,95 +403,332 @@ function text(s, x, y, size, color, align = "left") {
   ctx.fillText(s, x, y + 1);
   return ctx.measureText(s).width;
 }
-function cover(x, y, size, a, b) {
+/** A closed shape, or a line if it has a width. */
+function shape(color, width, draw) {
+  ctx.beginPath();
+  draw();
+  if (width) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }
+}
+const sweep = (points, color, width = 0) => shape(color, width, () => points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+function cover(x, y, size, a, b, round = 0) {
   const g = ctx.createLinearGradient(x, y, x + size, y + size);
   g.addColorStop(0, a); g.addColorStop(1, b);
-  ctx.fillStyle = g; ctx.fillRect(x, y, size, size);
-  ctx.fillStyle = "rgba(255,255,255,.8)";
-  ctx.beginPath(); ctx.arc(x + size * 0.62, y + size * 0.4, size * 0.17, 0, 7); ctx.fill();
+  box(x, y, size, size, g, solid("art"), round);
+  ctx.globalAlpha = solid("art");
+  shape("rgba(255,255,255,.8)", 0, () => ctx.arc(x + size * 0.62, y + size * 0.4, size * 0.17, 0, 7));
+  ctx.globalAlpha = 1;
 }
-function draw() {
-  const c = theme.colors, bars = theme.panel_opacity / 100, r = theme.corners;
-  box(0, 0, 640, 480, c.background);
-  if (picture) { ctx.drawImage(back, 0, 0); box(0, 0, 640, 480, c.background, theme.dim / 100); }
-  const row = (y, name, note, mark, on, x = 10, w = 612) => {
-    if (on) {
-      box(x, y, w, 34, c.select, 1, r);
-      if (theme.selection === "bar") box(x, y + 7, 4, 20, c.accent, 1, 2);
-    }
-    if (mark && mark.a) cover(18, y + 1, 32, mark.a, mark.b);
-    else if (mark) text(mark, 34, y + 17, 17, on ? c.select_text : c.accent, "center");
-    text(name, mark ? (mark.a ? 60 : 54) : x + 14, y + 17, 17, on ? c.select_text : c.text);
-    if (note) text(note, x + w - 10, y + 17, x > 10 ? 17 : 13, on ? c.select_text : x > 10 ? c.accent : c.soft, "right");
-  };
-  // top bar
-  box(0, 0, 640, 38, c.panel, bars);
-  let x = 16;
-  for (const t of view === "Now playing" ? [] : ["Streams", "Library", "Files"]) {
-    const on = t === (view === "Streams" ? "Streams" : "Library");
-    const w = text(t, x, 18, 17, on ? c.text : c.soft);
-    if (on) box(x, 35, w, 3, c.accent);
-    x += w + 22;
-  }
-  if (view === "Now playing") {
-    [0.95, 0.66, 0.42].forEach((v, i) => { const tall = 3 + Math.round(13 * v); box(16 + i * 6, 27 - tall, 4, tall, c.accent); });
-    text("Now Playing", 42, 18, 17, c.text);
-  }
-  // The Wi-Fi glyph only shows while a web stream plays.
-  const online = view === "Streams";
-  text("17:24", online ? 518 : 552, 18, 15, c.soft, "right");
-  for (let n = 1; online && n < 4; n++) {
-    ctx.globalAlpha = n === 3 ? 0.31 : 1;
-    ctx.strokeStyle = n === 3 ? c.soft : c.text; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(541, 24.6, 1.3 + 4.4 * n, -Math.PI * 0.75, -Math.PI * 0.25); ctx.stroke();
-  }
-  ctx.globalAlpha = 1; ctx.fillStyle = c.text;
-  if (online) { ctx.beginPath(); ctx.arc(541, 24.6, 2.4, 0, 7); ctx.fill(); }
-  text("76%", 592, 19, 13, c.soft, "right");
-  for (const p of [[598, 12, 27, 2], [598, 24, 27, 2], [598, 14, 2, 10], [623, 14, 2, 10], [625, 16, 3, 6], [602, 16, 14, 6]]) box(...p, c.text);
+/** With a soft shadow, as far as the theme has shadows. */
+function raised(draw) {
+  ctx.save();
+  ctx.shadowColor = `rgba(0,0,0,${(light(rgb(theme.colors.background)) > 0.4 ? 0.35 : 0.8) * solid("shadow")})`;
+  ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
+  draw();
+  ctx.restore();
+}
 
-  let hints = [["A", "Open"], ["B", "Back"], ["X", "Search"], ["Y", "Playing"], ["L1/R1", "Tabs"], ["SELECT", "Menu"]];
-  if (view === "Now playing") {
-    hints = [["A", "Pause"], ["X", "Stop"], ["L1/R1", "Track"], ["D-pad", "Skip"], ["B", "Back"], ["SELECT", "Menu"]];
-    box(22, 56, 260, 260, c.line); cover(24, 58, 256, "#27486b", "#f08a5d");
-    text("Glass Hours", 304, 114, 24, c.text);
-    text("Nina Vale", 304, 154, 17, c.soft); text("Harbour Lights", 304, 180, 15, c.soft);
-    text("Playing", 304, 270, 17, c.accent); text("FLAC  912 kbps  44.1 kHz", 304, 296, 15, c.soft);
-    box(24, 346, 592, 6, c.line, 1, 3); box(24, 346, 230, 6, c.accent, 1, 3);
-    text("1:32", 24, 370, 15, c.soft); text("3:57", 616, 370, 15, c.soft, "right");
-    text("2 of 9     Shuffle", 320, 372, 15, c.soft, "center");
-    [0.72, 0.95, 0.8, 0.6, 0.66, 0.5, 0.58, 0.42, 0.35, 0.2].forEach((v, i) => {
-      const left = 26 + Math.round(i * 59.2), tall = Math.round(49 * v);
-      box(left, 442 - tall, 55.2, tall, c.accent, 1, Math.min(r, 6));
-      box(left, 433 - tall, 55.2, 2, c.text);
-    });
-  } else {
-    const list = view === "Streams"
-      ? [["Night Jazz Radio", "stream.example.org/jazz"], ["Coast FM", "coast.example.com/live.aac"], ["World News", "news.example.net/hls.m3u8"], ["Classical", "classical.example.org/flac"]]
-      : [["Harbour Lights", "Nina Vale", { a: "#27486b", b: "#f08a5d" }], ["Night Bus", "Oslo Drive", { a: "#123524", b: "#6fdcae" }], ["Second Summer", "The Paper Kites Club", { a: "#7a3150", b: "#ffd98a" }], ["Slow Weather", "Marlow", { a: "#3c3f58", b: "#b9c6e4" }], ["Unsorted", "Various artists", "◉"]];
-    list.forEach((l, i) => row(46 + 36 * i, l[0], l[1], l[2], i === 1));
-    box(0, 376, 640, 1, c.line);
-    const left = online ? 20 : 86;
-    if (!online) cover(12, 383, 60, "#27486b", "#f08a5d");
-    text(online ? "Coast FM" : "Glass Hours", left, 398, 17, c.text);
-    const w = text("Playing", left, 426, 15, c.accent);
-    text(online ? "Oslo Drive - Night Bus" : "Nina Vale", left + 16 + w, 426, 15, c.soft);
-    if (view === "Streams") hints.splice(0, 3, ["A", "Play"], ["X", "Add"]);
+/** A snake's body, which gets thicker from its tail on. at(t) is its middle, for t from 0 to 1. */
+function body(wide, tail, at) {
+  const left = [], right = [];
+  for (let n = 0; n <= 80; n++) {
+    const t = n / 80, [ax, ay] = at(Math.max(0, t - 0.004)), [bx, by] = at(Math.min(1, t + 0.004)), [x, y] = at(t);
+    const half = wide / 2 * Math.min(1, tail + t * 2.2) / Math.hypot(bx - ax, by - ay);
+    left.push([x - (by - ay) * half, y + (bx - ax) * half]); right.unshift([x + (by - ay) * half, y - (bx - ax) * half]);
   }
-  box(0, 450, 640, 30, c.panel, bars);
+  return "M" + [...left, ...right].map(p => p.map(v => v.toFixed(2)).join(" ")).join("L") + "Z";
+}
+const crossing = (from, to) => t => { const turn = clamp((t - 0.1) / 0.8, 0, 1); return [3 + 39 * t, from + (to - from) * turn * turn * (3 - 2 * turn)]; };
+const around = t => { const a = (333 * t - 76) * Math.PI / 180; return [35 + 25.5 * Math.cos(a), 28.5 + 19.5 * Math.sin(a) + 1.2 * Math.max(0, 1 - t * 12)]; };
+const HEAD = "M-1 -3.7C2 -3.9 3.4 -8.2 7.4 -8.4C11.6 -8.6 16.4 -4.6 18 -1.7C18.5 -0.7 18.5 0.7 18 1.7C16.4 4.6 11.6 8.6 7.4 8.4C3.4 8.2 2 3.9 -1 3.7Z";
+const TONGUE = "M18 0H22L25 -2.4M22 0L25 2.4", CUT = -1;
+/**
+ * The snakes of SlangPlayer: how wide and high they are, their parts in the first and in the second color, and their eyes. A
+ * part is an SVG path with the width of its line, or 0 to fill it, and its place if that is not in the path.
+ */
+const SIGNS = {
+  snake: [66, 49.5, [["M40 8.5C32 5.6 24 6.2 16 7.4C11 8.2 8 10.5 7 14M14 22.5C24 27 36 22.5 47 28M54.5 35.5C53 40.5 48 42.5 42 42.6", 8.6],
+    ["M27 38.3H42V46.9H27Z", 0], ["M36 3C46 1.2 56 5 59 13C60 17.5 55 19.5 51 18C46 16 42 12.5 36 11.6Z", 0]],
+    [["M58 18.5L60.5 22L65 22.2M60.5 22L60 26.2", 2.2], ["M20 36.6H25.6V48.6H20ZM10.6 39H18.6V46.2H10.6ZM9 39H5.4L0.6 42.6L5.4 46.2H9Z", 0]], [[50.7, 9.3, 2.1]]],
+  heart: [60, 54, [["M37.6 40.5C46 33 53.6 26.6 53.6 17.6C53.6 11.9 49.9 7.9 45 7.9C41 7.9 38.6 10.4 37.6 14.6", 7.8], ["M35.2 37.4L31.6 41.4V50.6L40.4 43.2Z", 0],
+    ["M33.9 13.4C31.9 17.2 31.4 21.6 32.8 25.6C33.8 28.6 38 29 39.6 26.2C41.7 22.6 42.2 18.6 41.3 14.4Z", 0]],
+    [["M28.4 16C26 8.5 20.5 4 14.8 4C7.6 4 2.5 9.8 2.5 17.2C2.5 28.5 14 38 28.4 50.6Z", 0], ["M35.7 28.4L35.4 31.8L33.3 34.6M35.4 31.8L37.6 34.4", 1.9]], [[35.1, 20.3, 1.7]]],
+  twins: [70, 54, [[body(7.4, 0.34, crossing(14, 40)), 0], [body(12.4, 1, crossing(40, 14)), CUT], [body(7.4, 0.34, crossing(40, 14)), 0], [HEAD, 0, 42, 14], [HEAD, 0, 42, 40]],
+    [[TONGUE, 2, 42, 14], [TONGUE, 2, 42, 40]], [[51, 9.8, 1.7], [51, 18.2, 1.7], [51, 35.8, 1.7], [51, 44.2, 1.7]]],
+  ring: [70, 54, [[body(7.6, 0.22, around), 0], ["M0 0H0.01", 7.6, 29.26, 9.5],
+    ["M-2 -3.8C1.6 -4.2 2.6 -8 7.6 -8.3C12.6 -8.6 18.4 -6.4 19.4 -3.9C20 -2.3 19 -1.5 17.4 -1.7C14 -2.2 11 -1.8 8.6 0.6C10.6 2.8 13.4 3.9 16 4.3C17.6 4.6 17.6 6.4 16 6.8C10.6 8 4 6.8 -2 3.8Z", 0, 29.26, 9.5]],
+    [], [[37.66, 5.2, 1.6]]],
+};
+const layer = canvas(160, 160).getContext("2d"), whole = canvas(160, 160).getContext("2d");
+/** Draws a sign around a point. It is put together elsewhere first, as what is transparent must not add up where its parts overlap. */
+function sign(name, x, y, wide, color, other = color) {
+  const [w, h, main, second, eyes] = SIGNS[name], by = 2 * wide / w;
+  whole.clearRect(0, 0, 160, 160);
+  for (const [parts, shade] of [[main, color], [second, other]]) {
+    layer.setTransform(1, 0, 0, 1, 0, 0);
+    layer.clearRect(0, 0, 160, 160);
+    layer.fillStyle = layer.strokeStyle = shade.slice(0, 7);
+    layer.lineCap = "round";
+    for (const [path, line, dx = 0, dy = 0] of parts) {
+      layer.setTransform(by, 0, 0, by, 80 + (dx - w / 2) * by, 80 + (dy - h / 2) * by);
+      layer.globalCompositeOperation = line === CUT ? "destination-out" : "source-over";
+      layer.lineWidth = Math.max(line, 0) || 1;
+      if (line > 0) layer.stroke(new Path2D(path)); else layer.fill(new Path2D(path));
+    }
+    layer.setTransform(by, 0, 0, by, 80 - w / 2 * by, 80 - h / 2 * by);
+    layer.globalCompositeOperation = "destination-out";
+    if (parts === main) for (const [ex, ey, r] of eyes) { layer.beginPath(); layer.arc(ex, ey, r, 0, 7); layer.fill(); }
+    layer.globalCompositeOperation = "source-over";
+    whole.globalAlpha = parseInt(shade.slice(7) || "ff", 16) / 255;
+    whole.drawImage(layer.canvas, 0, 0);
+  }
+  ctx.drawImage(whole.canvas, x - 40, y - 40, 80, 80);
+}
+/** Light around a sign for something that is on. */
+function glow(x, y, far, color) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, far);
+  g.addColorStop(0, weaker(color, 0.45)); g.addColorStop(1, weaker(color, 0));
+  box(x - far, y - far, 2 * far, 2 * far, g);
+}
+const pause = (x, y, size, color) => [-0.35, 0.1].forEach(a => box(x + a * size, y - size * 0.4, size * 0.25, size * 0.8, color));
+function sliders(x, y, size, color) {
+  for (const [dx, dy] of [[-0.36, 0.16], [0, -0.2], [0.36, 0.05]]) {
+    sweep([[x + dx * size, y - 0.42 * size], [x + dx * size, y + 0.42 * size]], color, 1.8);
+    shape(color, 0, () => ctx.arc(x + dx * size, y + dy * size, size * 0.14, 0, 7));
+  }
+}
+function reception(x, y, color, weak) {
+  for (let n = 1; n < 4; n++) shape(n === 3 ? weaker(weak, 0.31) : color, 2.2, () => ctx.arc(x, y, 1.3 + 4.4 * n, -Math.PI * 0.75, -Math.PI * 0.25));
+  shape(color, 0, () => ctx.arc(x, y, 2.4, 0, 7));
+}
+/** The bars of the sound from left to right, standing on low, with their peaks. */
+function bars(x, w, low, high) {
+  const slot = w / BANDS.length, wide = slot * 0.76;
+  BANDS.forEach((v, i) => {
+    const left = x + slot * i + (slot - wide) / 2;
+    box(left, low - high * v, wide, high * v, c.visual, 1, Math.min(theme.corners, 4));
+    box(left, low - high * v - 5, wide, 2, theme.colors.warn, solid("visual"));
+  });
+}
+/** The time line of a song. */
+function timeline(left, right, y, empty) {
+  const at = left + (right - left) * 0.36;
+  box(left, y - 3, right - left, 6, empty, 1, 3);
+  box(left, y - 3, at - left - 8, 6, c.accent, 1, 3);
+  raised(() => shape(c.accent, 0, () => ctx.arc(at, y, 8, 0, 7)));
+}
+/** The buttons for a song, with their middles at these places. Shuffle is on, and repeat is off. */
+function buttons(y, stop, before, play, after, heart, half, modes, twins, ring) {
+  raised(() => {
+    box(stop - 8, y - 8, 16, 16, c.text);
+    for (const [x, way] of [[before, -1], [after, 1]]) {
+      sweep([[x - 9 * way, y - 8], [x + 4 * way, y], [x - 9 * way, y + 8]], c.text);
+      box(x + (way > 0 ? 5 : -8.4), y - 8, 3.4, 16, c.text);
+    }
+    shape(c.select, 0, () => ctx.arc(play, y, half, 0, 7));
+  });
+  pause(play, y, 20, c.select_text);
+  glow(heart, y, 28, c.warn); glow(twins, modes, 32, c.accent);
+  raised(() => {
+    sign("heart", heart, y, 31, c.accent, c.warn);
+    sign("twins", twins, modes, 40, c.accent, c.warn);
+    sign("ring", ring, modes, 40, weaker(c.soft, 0.55));
+  });
+}
+const SONGS = [["Harbour Lights", "Nina Vale", "#27486b", "#f08a5d"], ["Night Bus", "Oslo Drive", "#123524", "#6fdcae"], ["Second Summer", "The Paper Kites Club", "#7a3150", "#ffd98a"],
+  ["Slow Weather", "Marlow", "#3c3f58", "#b9c6e4"], ["Paper Moons", "June Aldous", "#5b2a86", "#f7b2d9"], ["Low Tide", "Marlow", "#1f4e5f", "#79d2c8"], ["Copper Wire", "Ada Lune", "#6b3a1e", "#e8b04b"],
+  ["Northbound", "Oslo Drive", "#22313f", "#8fb8de"], ["Violet Hour", "Nina Vale", "#40255f", "#c39be0"], ["Still Life", "Field Notes", "#2f3b26", "#c8d38a"], ["First Snow", "Marlow", "#33475b", "#dfe9f2"],
+  ["Mosaic", "Ada Lune", "#5d1f33", "#ff9e7a"], ["Tin Roof", "June Aldous", "#3f3f3f", "#cfcfcf"]];
+const STATIONS = [["Night Jazz Radio", "stream.example.org/jazz"], ["Coast FM", "coast.example.com/live.aac"], ["World News", "news.example.net/hls.m3u8"], ["Classical", "classical.example.org/flac"]];
+const BANDS = [0.72, 0.95, 0.8, 0.6, 0.66, 0.5, 0.58, 0.42, 0.35, 0.2];
+/** What lies behind a menu. The more that lets through, the more this must suit its text. */
+const dimmed = () => hex(mix([0, 0, 0], rgb(theme.colors.background), 1 - solid("menu")));
+/** The box of a menu. */
+function board(x, y, w, h) {
+  const r = theme.corners;
+  box(x, y, w, h, theme.colors.background, solid("menu"), r);
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x + 1, y + 1, w - 2, h - 2, r); else ctx.rect(x + 1, y + 1, w - 2, h - 2);
+  ctx.strokeStyle = c.line; ctx.lineWidth = 2; ctx.stroke();
+}
+
+/** SlangPlayer on a handheld with muOS. */
+function drawHandheld() {
+  ctx = $("screen").getContext("2d");
+  c = shades();
+  const r = theme.corners, base = theme.colors.background, playing = view === "Now playing", online = view === "Streams", menu = view === "Menu";
+  const apart = key => contrast(rgb(theme.colors.line), rgb(theme.colors[key])) > 2, groove = apart("accent") && apart("soft") ? c.line : weaker(c.soft, 0.35);
+  box(0, 0, 640, 480, base);
+  if (picture) { ctx.drawImage(back, 0, 0); box(0, 0, 640, 480, base, theme.dim / 100); }
+  const row = (x, y, w) => {
+    box(x, y, w, 34, c.select, 1, r);
+    if (theme.selection === "bar") box(x, y + 7, 4, 20, c.accent, 1, 2);
+  };
+  // the bar at the top, from its right end
+  box(0, 0, 640, 38, c.panel);
+  sign("snake", 611, 19, 35, c.text, c.warn);
+  for (const p of [[553, 12, 27, 2], [553, 24, 27, 2], [553, 14, 2, 10], [578, 14, 2, 10], [580, 16, 3, 6], [557, 16, 14, 6]]) box(...p, c.text);
+  let right = 535 - text("76%", 547, 19, 13, c.soft, "right"), x = 16;
+  if (online) { reception(right - 11, 25.6, c.text, c.soft); right -= 34; }
+  right -= text("17:24", right, 19, 15, c.soft, "right") + 14;
+  if (playing) {
+    BANDS.slice(1, 4).forEach((v, i) => { const tall = 3 + Math.round(13 * v); box(16 + i * 6, 27 - tall, 4, tall, c.accent); });
+    text("5 of 12", 56 + text("Now Playing", 42, 19, 17, c.text), 19, 13, c.soft);
+    sliders(right - 9, 19, 18, weaker(c.soft, 0.55));
+  } else {
+    for (const t of ["Streams", "Library", "Files"]) {
+      const on = t === (online ? "Streams" : "Library"), wide = text(t, x, 19, 17, on ? c.text : c.soft);
+      if (on) box(x, 35, wide, 3, c.accent);
+      x += wide + 22;
+    }
+    if (!online) text("Songs", x + 7 + text("‹", x, 18, 17, c.accent), 19, 13, c.soft);
+  }
+  let hints = [["A", "Play"], ["X", online ? "Add" : "Search"], ["Y", "Playing"], ["L1/R1", "Tabs"], ["SELECT", "Menu"]];
+  if (menu) hints = [["A", "Choose"], ["B", "Back"]];
+
+  if (playing) {
+    hints = [["A", "Pause"], ["X", "Stop"], ["L1/R1", "Track"], ["D-pad", "Skip"], ["L2/R2", "Visual"], ["R3", "Heart"], ["SELECT", "Menu"]];
+    cover(24, 50, 231, "#27486b", "#f08a5d", r);
+    [["Glass Hours", 64, 24, c.text], ["Nina Vale", 93, 17, c.soft], ["Harbour Lights", 116, 15, c.soft], ["Playing", 140, 17, c.accent], ["FLAC  912 kbps  44.1 kHz", 162, 13, c.soft]]
+      .forEach(([line, y, size, color]) => text(line, 448, y, size, color, "center"));
+    bars(272, 352, 280, 92);
+    timeline(38 + text("1:32", 24, 306, 15, c.soft), 602 - text("3:57", 616, 306, 15, c.soft, "right"), 306, groove);
+    buttons(380, 172, 246, 320, 394, 468, 30, 380, 98, 542);
+  } else {
+    // one line is selected, and another one is playing
+    const lines = online ? [["Favorites", "2 streams"], ...STATIONS] : SONGS.slice(0, 9), chosen = online ? 3 : 1, now = online ? 2 : -1;
+    lines.forEach(([name, note, a, b], i) => {
+      const y = 44 + 36 * i, on = i === chosen, color = on ? c.select_text : i === now ? c.accent : c.text;
+      if (on) row(10, y, 612);
+      if (!online) cover(20, y + 1, 32, a, b, Math.min(r, 6));
+      else if (i) text("♪", 33, y + 17, 17, on || i === now ? color : c.soft, "center");
+      else sign("heart", 33, y + 17, 19, c.accent, c.warn);
+      text(name, online ? 54 : 62, y + 17, 17, color);
+      text(note, 612, y + 17, 13, on ? c.select_text : c.soft, "right");
+    });
+    if (online) box(0, 376, 640, 1, c.line);
+    else { box(0, 375, 640, 3, groove); box(0, 375, 232, 3, c.accent); cover(12, 385, 56, "#27486b", "#f08a5d", Math.min(r, 8)); }
+    const left = online ? 20 : 82;
+    text(online ? "Coast FM" : "Glass Hours", left, 401, 17, c.text);
+    text(online ? "Oslo Drive - Night Bus" : "Nina Vale", left + 14 + text("Playing", left, 427, 15, c.accent), 427, 15, c.soft);
+    pause(604, 413, 20, c.text);
+  }
+  if (menu) {
+    box(0, 0, 640, 480, dimmed(), 0.6);
+    board(100, 19, 440, 412);
+    text("Night Bus", 122, 42, 15, c.soft);
+    row(108, 61, 416);
+    for (const n of [3, 5]) box(122, 59 + 36 * n, 392, 1, c.line);
+    [["Add to Favorites"], ["Add to a playlist"], ["Take out this song"], ["Shuffle 13 songs"], ["Add all to a playlist"], ["Shuffle", "On"], ["Repeat", "Off"], ["Search"], ["Equalizer", "Off"], ["Theme", theme.name.slice(0, 18) || "Mine"]]
+      .forEach(([name, value], i) => { text(name, 124, 78 + 36 * i, 17, i ? c.text : c.select_text); if (value) text(value, 512, 78 + 36 * i, 15, c.accent, "right"); });
+    box(527, 61, 3, 358, groove); box(527, 61, 3, 210, c.soft);
+  }
+  box(0, 450, 640, 30, c.panel);
   ctx.font = `13px ${FONT}`;
-  const wide = hints.map(h => ctx.measureText(h.join(" ")).width);
-  const gap = (616 - wide.reduce((a, b) => a + b, 0)) / (hints.length - 1);
+  const wide = hints.map(h => ctx.measureText(h.join(" ")).width), gap = (616 - wide.reduce((a, b) => a + b, 0)) / (hints.length - 1);
   x = 12;
   hints.forEach((h, i) => { text(h[0], x, 465, 13, c.accent); text(h[1], x + wide[i], 465, 13, c.soft, "right"); x += wide[i] + gap; });
+}
+
+/** SlangPlayer for Android on an upright phone. */
+function drawPhone() {
+  ctx = $("phone").getContext("2d");
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  c = shades();
+  const { w: W, h: H } = PHONE, r = theme.corners, base = theme.colors.background;
+  box(0, 0, W, H, base);
+  const seen = () => {
+    if (!picture) return;
+    const f = fit(PHONE);
+    ctx.globalAlpha = 1 - theme.dim / 100;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(soft(), f.x, f.y, f.w, f.h);
+    ctx.globalAlpha = 1;
+  };
+  seen();
+  // The bars of the phone itself are black or white, whatever suits.
+  const ink = light(rgb(base)) > 0.4 ? "#000000" : "#ffffff", top = 32, end = H - 24;
+  text("17:24", 26, 16, 13, ink);
+  for (const p of [[336, 11, 22, 11, 3], [359, 14, 2, 5, 1]]) box(p[0], p[1], p[2], p[3], ink, 0.9, p[4]);
+  box(W / 2 - 54, H - 13, 108, 4, ink, 0.8, 2);
+
+  // the header
+  box(0, top, W, 48, c.panel);
+  const mid = top + 24, playing = view === "Now playing", online = view === "Streams";
+  if (playing) {
+    sweep([[26, mid - 7], [19, mid], [26, mid + 7]], c.text, 2.4);
+    BANDS.slice(1, 4).forEach((v, i) => box(49 + i * 6, mid + 8 - 16 * v, 4.4, 16 * v, c.accent));
+    text("Now Playing", 75, mid, 17, c.text);
+    text("5 of 12", 189, mid, 13, c.soft);
+    sliders(313, mid, 20, c.text);
+  } else {
+    let x = 11;
+    for (const t of ["Streams", "Library", "Files"]) {
+      const on = t === (online ? "Streams" : "Library"), wide = text(t, x, mid, 17, on ? c.text : c.soft);
+      if (on) box(x, top + 45, wide, 3, c.accent);
+      x += wide + 22;
+    }
+    shape(c.text, 2.2, () => ctx.arc(online ? 283 : 312, mid - 2, 6, 0, 7));
+    sweep(online ? [[288, mid + 3], [293, mid + 8]] : [[317, mid + 3], [322, mid + 8]], c.text, 2.4);
+    if (online) reception(322, mid + 7, c.text, c.soft);
+  }
+  sign("snake", 363, mid, 35, c.text, c.warn);
+
+  if (playing) {
+    const side = 330;
+    cover(W / 2 - side / 2, top + 58, side, "#27486b", "#f08a5d", r);
+    let y = top + 58 + side + 26;
+    text("Glass Hours", W / 2, y, 23, c.text, "center");
+    text("Nina Vale", W / 2, y + 28, 16, c.soft, "center"); text("Harbour Lights", W / 2, y + 51, 16, c.soft, "center");
+    text("Playing", W / 2, y + 82, 17, c.accent, "center"); text("FLAC  912 kbps  44.1 kHz", W / 2, y + 105, 14, c.soft, "center");
+    bars(16, W - 32, end - 158, 58);
+    y = end - 136;
+    text("1:32", 16, y, 14, c.soft); text("3:57", W - 16, y, 14, c.soft, "right");
+    timeline(58, W - 58, y, c.line);
+    buttons(end - 84, 79, 135, W / 2, 255, 311, 28, end - 28, 153, 237);
+    return;
+  }
+
+  // a list, and what is playing below it
+  const lines = online ? [["Favorites", "2 streams"], ...STATIONS.map(([name, at]) => [name, at.length > 15 ? at.slice(0, 13) + "…" : at])] : SONGS;
+  lines.forEach((l, i) => {
+    const y = top + 48 + 46 * i + 23, on = i === (online ? 2 : 1);
+    if (!online) cover(13, y - 19, 38, l[2], l[3], Math.min(r, 6));
+    else if (i) text("♪", 29, y, 17, on ? c.accent : c.soft, "center");
+    else sign("heart", 29, y, 19, c.accent, c.warn);
+    text(l[0], online ? 50 : 61, y, 17, on ? c.accent : c.text);
+    text(l[1].length > 16 ? l[1].slice(0, 14) + "…" : l[1], W - 54, y, 13, c.soft, "right");
+    [-8, 0, 8].forEach(a => sweep([[W - 27, y + a - 3], [W - 24, y + a], [W - 27, y + a + 3], [W - 30, y + a]], c.soft));
+  });
+  const y = end - 62;
+  // The list ends here, as far as the background is not seen through what is below it.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, y, W, H - y); ctx.clip();
+  box(0, y, W, H - y, base);
+  seen();
+  box(W / 2 - 54, H - 13, 108, 4, ink, 0.8, 2);
+  ctx.restore();
+  box(0, y - 1, W, online ? 1 : 3, c.line);
+  if (!online) { box(0, y - 1, W * 0.39, 3, c.accent); cover(12, y + 9, 44, "#27486b", "#f08a5d", Math.min(r, 8)); }
+  const left = online ? 16 : 68;
+  text(online ? "Coast FM" : "Glass Hours", left, y + 20, 16, c.text);
+  text(online ? "Oslo Drive - Night Bus" : "Nina Vale", left + 12 + text("Playing", left, y + 43, 14, c.accent), y + 43, 14, c.soft);
+  pause(W - 29, y + 31, 18, c.text);
 
   if (view === "Menu") {
-    box(0, 0, 640, 480, "#000000", 150 / 255);
-    box(118, 77, 404, 304, c.line, 1, r && r + 2); box(120, 79, 400, 300, c.background, 1, r);
-    text("SlangPlayer   vVERSION", 140, 102, 15, c.soft);
-    [["Search", ""], ["Shuffle", "On"], ["Repeat", "Off"], ["Theme", theme.name.slice(0, 16) || "Mine"], ["Sleep timer", "30 min"], ["Turn screen off now", ""], ["Quit", ""]]
-      .forEach((m, i) => row(123 + 36 * i, m[0], m[1], "", i === 3, 128, 378));
+    box(0, 0, W, H, dimmed(), 0.6);
+    const items = [["Search"], ["Shuffle", "On"], ["Repeat", "Off"], ["Equalizer", "Off"], ["Theme", theme.name.slice(0, 14) || "Mine"], ["About"], ["Quit"]];
+    const tall = items.length * 46 + 58, from = (H - tall) / 2;
+    board(14, from, W - 28, tall);
+    text("SlangPlayer", 36, from + 27, 15, c.soft);
+    items.forEach(([name, value], i) => {
+      text(name, 38, from + 71 + 46 * i, 17, c.text);
+      if (value) text(value, W - 38, from + 71 + 46 * i, 16, c.accent, "right");
+    });
   }
+}
+function draw() {
+  drawHandheld();
+  drawPhone();
 }
 
 // -- the controls ----------------------------------------------------------
@@ -349,27 +736,52 @@ function refresh() {
   renderBack();
   $("name").value = theme.name;
   for (const [key] of COLORS) {
-    $("c-" + key).value = theme.colors[key];
-    $("h-" + key).value = theme.colors[key];
+    $("c-" + key).value = colorOf(key);
+    $("h-" + key).value = colorOf(key);
     $("h-" + key).classList.remove("wrong");
   }
   for (const k of ["corners", "selection", "dim"]) $(k).value = theme[k];
-  $("opacity").value = theme.panel_opacity;
-  $("zoom").value = crop.zoom; $("px").value = crop.x; $("py").value = crop.y; $("blur").value = crop.blur;
+  for (const [key] of PARTS) $("p-" + key).value = 100 - Math.round(solid(key) * 100);
   for (const id of ["picture-options", "from-picture", "no-picture"]) $(id).hidden = !picture;
+  for (const id of ["phone", "screen"]) $(id).classList.toggle("movable", !!picture);
   paint();
 }
 function paint() {
   $("corners-value").textContent = theme.corners || "none";
-  $("dim-value").textContent = theme.dim + "%";
-  $("opacity-value").textContent = theme.panel_opacity + "%";
+  for (const [key] of PARTS) $("v-" + key).textContent = $("p-" + key).value + "%";
+  if (theme.colors.visual === undefined) $("c-visual").value = $("h-visual").value = theme.colors.accent;
+  if (picture) paintPlace();
   draw();
   showChecks();
 }
+/** Shows where the picture is. It can also be moved in the previews, and then the sliders follow. */
+function paintPlace() {
+  const least = lowest(), zoom = Math.max(frame.zoom, least), whole = least < 99 && zoom <= least * 1.002;
+  $("zoom").value = 1000 * Math.log(zoom / least) / Math.log(MOST / least);
+  $("zoom-value").textContent = whole ? "whole picture" : Math.abs(zoom - 100) < 0.05 ? "fills the screen" : Math.round(zoom) + "%";
+  for (const [id, side, size] of [["across", "x", "w"], ["down", "y", "h"]]) {
+    const { at } = way(side, size);
+    $(id).disabled = at === null;
+    $(id).value = 1000 * (at ?? 0.5);
+    $(id + "-value").textContent = at === null ? "zoom first" : Math.round(at * 100) + "%";
+  }
+  $("blur").value = frame.blur;
+  $("blur-value").textContent = frame.blur + "%";
+  $("dim-value").textContent = theme.dim + "%";
+}
+const number = (v, low, high, other) => typeof v === "number" && isFinite(v) ? clamp(v, low, high) : other;
 function use(t) {
-  theme = { name: t.name, colors: { ...t.colors }, corners: t.corners ?? 6, selection: t.selection === "bar" ? "bar" : "fill",
-    dim: t.background?.dim ?? 50, panel_opacity: t.panel_opacity ?? 100 };
-  crop = { zoom: 100, x: 50, y: 50, blur: 0 };
+  const back = t.background ?? {}, code = /^#[0-9a-f]{6}$/i;
+  theme = { name: t.name, colors: Object.fromEntries(COLORS.filter(([k]) => code.test(t.colors[k])).map(([k]) => [k, t.colors[k].toLowerCase()])),
+    corners: Math.round(number(t.corners, 0, 16, 6)), selection: t.selection === "bar" ? "bar" : "fill",
+    dim: Math.round(number(back.dim, 0, 95, 50)), panel_opacity: Math.round(number(t.panel_opacity, 0, 100, 100)), opacity: {} };
+  for (const [k] of PARTS.slice(1)) {
+    const seen = Math.round(number(t.opacity?.[k], 0, 100, 100));
+    if (seen < 100) theme.opacity[k] = seen;
+  }
+  if (typeof t.look === "string") theme.look = t.look;
+  frame = back.picture ? { zoom: number(back.zoom, 0, MOST, 100), x: number(back.x, -1000, 1000, 50), y: number(back.y, -1000, 1000, 50), blur: Math.round(number(back.blur, 0, 100, 0)) }
+    : { zoom: 100, x: 50, y: 50, blur: 0 };
 }
 function say(message) { $("note").textContent = message; }
 
@@ -401,6 +813,30 @@ function loadPicture(source) {
     i.src = source;
   });
 }
+/** The picture as a theme file has it. */
+async function stored(source) {
+  if (!/^data:image\//.test(source)) throw 0;
+  const image = await loadPicture(source);
+  return { width: image.width, height: image.height, src: source, sharp: image };
+}
+/** Makes a picture small enough to be part of a theme file, which both versions open up to 4 MB. */
+function pack(image) {
+  const by = Math.min(1, 1280 / Math.min(image.width, image.height), 2560 / Math.max(image.width, image.height)), room = 3.4e6;
+  const sharp = canvas(Math.max(1, Math.round(image.width * by)), Math.max(1, Math.round(image.height * by))), c = sharp.getContext("2d", { willReadFrequently: true });
+  c.imageSmoothingQuality = "high";
+  c.drawImage(image, 0, 0, sharp.width, sharp.height);
+  const { data } = c.getImageData(0, 0, sharp.width, sharp.height);
+  let src = "";
+  for (let i = 3; i < data.length && !src; i += 4) if (data[i] < 250) src = sharp.toDataURL("image/png");
+  if (!src || src.length > room) {
+    // A JPEG has no transparent parts, so they get the color that would be seen through them.
+    c.globalCompositeOperation = "destination-over";
+    c.fillStyle = theme.colors.background;
+    c.fillRect(0, 0, sharp.width, sharp.height);
+    for (const quality of [0.85, 0.65, 0.4]) if ((src = sharp.toDataURL("image/jpeg", quality)).length < room) break;
+  }
+  return { width: sharp.width, height: sharp.height, src, sharp };
+}
 const readAs = (file, how) => new Promise((done, failed) => {
   const r = new FileReader();
   r.onload = () => done(r.result); r.onerror = failed;
@@ -408,8 +844,8 @@ const readAs = (file, how) => new Promise((done, failed) => {
 });
 async function addPicture(file) {
   try {
-    picture = await loadPicture(await readAs(file, "readAsDataURL"));
-    crop = { zoom: 100, x: 50, y: 50, blur: 0 };
+    picture = pack(await loadPicture(await readAs(file, "readAsDataURL")));
+    frame = { zoom: 100, x: 50, y: 50, blur: frame.blur };
     theme.panel_opacity = Math.min(theme.panel_opacity, 80);
     refresh();
     say("Picture added.");
@@ -418,19 +854,27 @@ async function addPicture(file) {
 async function openTheme(file) {
   try {
     const t = JSON.parse((await readAs(file, "readAsText")).replace(/^\ufeff/, ""));
-    if (typeof t.name !== "string" || !COLORS.every(([k]) => /^#[0-9a-f]{6}$/i.test(t.colors[k]))) throw 0;
-    const image = t.background?.image;
-    const next = image ? await loadPicture(/^data:image\//.test(image) ? image : "") : null;
+    if (typeof t.name !== "string" || !COLORS.every(([k]) => k === "visual" || /^#[0-9a-f]{6}$/i.test(t.colors[k]))) throw 0;
+    const next = t.background ? await stored(t.background.picture ?? t.background.image) : null;
     use(t);
     picture = next;
     refresh();
     say(`Opened ${theme.name}.`);
   } catch { say("That is not a SlangPlayer theme file."); }
 }
+/**
+ * The theme for both versions. The one for muOS shows the ready-made picture, as long as nobody changes that in its editor. The
+ * one for Android makes it anew from the whole picture, as its screens have many shapes.
+ */
 function makeFile() {
-  const out = { format: "pocket-streams-theme", version: 1, name: theme.name.trim() || "My theme", colors: theme.colors,
-    corners: theme.corners, selection: theme.selection, panel_opacity: picture ? theme.panel_opacity : 100 };
-  if (picture) out.background = { image: back.toDataURL("image/jpeg", 0.88), dim: theme.dim };
+  const { visual, ...colors } = theme.colors;
+  if (visual && visual !== colors.accent) colors.visual = visual;
+  const out = { format: "pocket-streams-theme", version: 1, name: theme.name.trim() || "My theme", colors,
+    corners: theme.corners, selection: theme.selection, panel_opacity: theme.panel_opacity, opacity: theme.opacity };
+  if (theme.look) out.look = theme.look;
+  const short = v => Math.round(v * 100) / 100;
+  if (picture) out.background = { image: back.toDataURL("image/jpeg", 0.88), dim: theme.dim, picture: picture.src,
+    zoom: short(frame.zoom), x: short(frame.x), y: short(frame.y), blur: frame.blur };
   return JSON.stringify(out, null, 1);
 }
 function save() {
@@ -446,26 +890,96 @@ function save() {
 // -- wiring ----------------------------------------------------------------
 $("start").innerHTML = BUILT_IN.map((t, i) => `<option value="${i}">${t.name}</option>`).join("");
 $("start").onchange = async e => {
-  const t = BUILT_IN[e.target.value], next = t.background ? await loadPicture(t.background.image) : null;
+  const t = BUILT_IN[e.target.value], next = t.background ? await stored(t.background.picture ?? t.background.image) : null;
   use(t); theme.name = "My " + theme.name; picture = next; refresh(); say("");
 };
 $("colors").innerHTML = COLORS.map(([k, label, help]) => `<div class="color"><input type="color" id="c-${k}" aria-label="${label}">
   <div><span class="label">${label}</span><small>${help}</small></div><input type="text" id="h-${k}" maxlength="7" spellcheck="false" aria-label="${label}, color code"></div>`).join("");
+/** The visual follows the accent again once it has the same color. */
+function setColor(k, v) {
+  if (k === "visual" && v === theme.colors.accent) delete theme.colors.visual; else theme.colors[k] = v;
+  if (k === "background") renderBack();
+  paint();
+}
 for (const [k] of COLORS) {
-  $("c-" + k).oninput = e => { theme.colors[k] = $("h-" + k).value = e.target.value; $("h-" + k).classList.remove("wrong"); paint(); };
+  $("c-" + k).oninput = e => { $("h-" + k).value = e.target.value; $("h-" + k).classList.remove("wrong"); setColor(k, e.target.value); };
   $("h-" + k).oninput = e => {
     const v = e.target.value.trim().replace(/^#?/, "#").toLowerCase(), ok = /^#[0-9a-f]{6}$/.test(v);
     e.target.classList.toggle("wrong", !ok);
-    if (ok) { theme.colors[k] = $("c-" + k).value = v; paint(); }
+    if (ok) { $("c-" + k).value = v; setColor(k, v); }
   };
 }
+$("parts").innerHTML = PARTS.map(([k, label]) => `<div class="part"><label for="p-${k}">${label}</label><input type="range" id="p-${k}" min="0" max="100"><output id="v-${k}" for="p-${k}"></output></div>`).join("");
+for (const [k] of PARTS) $("p-" + k).oninput = e => {
+  const seen = 100 - e.target.value;
+  if (k === "panel") theme.panel_opacity = seen; else if (seen === 100) delete theme.opacity[k]; else theme.opacity[k] = seen;
+  paint();
+};
 $("name").oninput = e => { theme.name = e.target.value; paint(); };
 $("corners").oninput = e => { theme.corners = +e.target.value; paint(); };
 $("selection").onchange = e => { theme.selection = e.target.value; paint(); };
 $("dim").oninput = e => { theme.dim = +e.target.value; paint(); };
-$("opacity").oninput = e => { theme.panel_opacity = +e.target.value; paint(); };
-for (const [id, key] of [["zoom", "zoom"], ["px", "x"], ["py", "y"], ["blur", "blur"]])
-  $(id).oninput = e => { crop[key] = +e.target.value; renderBack(); paint(); };
+/** Several changes before the next picture on the screen are drawn once. */
+let waiting = 0;
+function place() {
+  if (!waiting) waiting = requestAnimationFrame(() => { waiting = 0; if (picture) { renderBack(); paint(); } });
+}
+/** What the slider for the zoom started from, and what it made of that. It starts anew when something else moved the picture. */
+let start = null, made = "";
+$("zoom").oninput = e => {
+  const least = lowest(), part = e.target.value / 1000, full = Math.log(100 / least) / Math.log(MOST / least);
+  const state = () => [frame.zoom, frame.x, frame.y].join(), all = () => [PHONE, HANDHELD].map(s => ({ screen: s, now: fit(s) }));
+  if (state() !== made) start = { ...frame };
+  frame = { ...start, blur: frame.blur };
+  const before = all();
+  // It holds on for a moment where the picture fills the screen.
+  frame.zoom = Math.abs(part - full) < 0.02 ? 100 : kept(least * (MOST / least) ** part, least);
+  // A side that gets shorter than a screen lies in its middle, as nobody chose a place for it before.
+  const after = all(), short = (f, size) => f.now[size] < f.screen[size] - 1;
+  for (const [side, size] of [["x", "w"], ["y", "h"]]) if (!before.some(f => short(f, size)) && after.some(f => short(f, size))) frame[side] = 50;
+  made = state();
+  place();
+};
+$("across").oninput = e => { frame.x = way("x", "w").to(e.target.value / 1000); place(); };
+$("down").oninput = e => { frame.y = way("y", "h").to(e.target.value / 1000); place(); };
+$("blur").oninput = e => { frame.blur = +e.target.value; place(); };
+for (const [id, screen] of [["screen", HANDHELD], ["phone", PHONE]]) {
+  const on = $(id), held = new Map();
+  const spot = e => { const b = on.getBoundingClientRect(); return { x: (e.clientX - b.left) * screen.w / b.width, y: (e.clientY - b.top) * screen.h / b.height }; };
+  const center = () => { const all = [...held.values()]; return { x: all.reduce((a, p) => a + p.x, 0) / all.length, y: all.reduce((a, p) => a + p.y, 0) / all.length }; };
+  const apart = () => { const [a, b] = held.values(); return b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1; };
+  on.onpointerdown = e => {
+    if (!picture || e.button) return;
+    e.preventDefault();
+    on.setPointerCapture(e.pointerId);
+    held.set(e.pointerId, spot(e));
+  };
+  on.onpointermove = e => {
+    if (!held.has(e.pointerId) || !picture) return;
+    const before = center(), wide = apart();
+    held.set(e.pointerId, spot(e));
+    const now = center();
+    movePicture(screen, now.x - before.x, now.y - before.y, apart() / wide, now);
+    place();
+  };
+  on.onpointerup = on.onpointercancel = e => held.delete(e.pointerId);
+  // This is also what two fingers on a touchpad do. The wheel alone scrolls the page, as elsewhere.
+  on.addEventListener("wheel", e => {
+    if (!picture || !e.ctrlKey) return;
+    e.preventDefault();
+    movePicture(screen, 0, 0, Math.exp(-e.deltaY / 300), spot(e));
+    place();
+  }, { passive: false });
+}
+/** A finger that scrolls the page often starts on a slider, and moves that before the page. So all is put back then. */
+let touched = null;
+addEventListener("pointerdown", e => { touched = e.pointerType === "touch" && e.target.type === "range" ? JSON.stringify([theme, frame]) : null; }, true);
+addEventListener("pointercancel", () => {
+  if (!touched) return;
+  [theme, frame] = JSON.parse(touched);
+  touched = null;
+  refresh();
+}, true);
 $("picture").onchange = e => { if (e.target.files[0]) addPicture(e.target.files[0]); e.target.value = ""; };
 $("open").onchange = e => { if (e.target.files[0]) openTheme(e.target.files[0]); e.target.value = ""; };
 $("no-picture").onclick = () => { picture = null; refresh(); say("Picture removed."); };

@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 
+from . import equalizer
 from .library import extension
 
 # mpv quits if it is given an option it was built without, as muOS's is for scripting
@@ -28,6 +29,7 @@ WATCHED = ["idle-active", "metadata", "media-title", "audio-codec-name", "audio-
            "playlist-pos", "playlist-count", "seekable", "partially-seekable", "file-size",
            "file-format", "mpv-version"]
 WAITS = [1, 2, 4, 8, 15]            # seconds before each new try
+FILTERS, BAND = 1, 2                # the numbers of replies about the equalizer
 
 
 class Engine:
@@ -43,6 +45,11 @@ class Engine:
         self.paused = False         # what the user asked for; kept from one track to the next
         self.track = None
         self.on_finished = lambda ok: None      # called when a track ends for good
+        self.eq = equalizer.flat()
+        self.eq_told = None         # the settings that mpv has, or None if it has no filters
+        self.eq_at = 0.0            # when they were last put in as a whole
+        self.eq_quick = True        # this mpv can change a filter while it runs
+        self.eq_failed = False      # this mpv has no such filters
         self.changed = True
         self.props = {}             # kept between tracks: mpv only reports what changes
         self.load_id = 1000
@@ -63,6 +70,8 @@ class Engine:
         self.launched = time.monotonic()
         self.props = {}
         self.only_hls = False       # this mpv was told to read everything as HLS
+        self.moved = False          # and to begin somewhere inside the next file
+        self.eq_told, self.eq_at = None, 0.0
         try:
             with open(self.log_path, "wb") as log:
                 self.proc = subprocess.Popen(
@@ -145,6 +154,31 @@ class Engine:
         except OSError as e:
             print(f"mpv connection: {e}", flush=True)
 
+    # -- the equalizer -----------------------------------------------------
+
+    def set_eq(self, eq):
+        """Equalize the sound like this from now on. mpv hears of it in poll()."""
+        self.eq = {**eq, "bands": [dict(b) for b in eq["bands"]]}
+
+    def _tell_eq(self, now):
+        """Bring the filters in line with the settings."""
+        if self.eq is self.eq_told or not self.proc or self.eq_failed:
+            return
+        chain = equalizer.chain(self.eq)
+        few = equalizer.changes(self.eq_told, self.eq) if self.eq_told and self.eq_quick else None
+        if few is not None:
+            for change in few:
+                self._send("af-command", "eq", *change, reply=BAND)
+        elif chain:
+            # Older versions need the whole chain again, which can click, so not too often.
+            if now - self.eq_at < 0.25:
+                return
+            self.eq_at = now
+            self._send("af", "add", "@eq:" + chain, reply=FILTERS)
+        elif self.eq_told:
+            self._send("af", "remove", "@eq")
+        self.eq_told = self.eq if chain else None
+
     # -- what the app asks for ---------------------------------------------
 
     def _new_file(self):
@@ -163,14 +197,15 @@ class Engine:
         self.error = ""
         self.detail = ""            # mpv's own words for the last problem
 
-    def play(self, track, keep_pause=False):
+    def play(self, track, keep_pause=False, start=0):
+        """Play a track, or go on in it after so many seconds."""
         if not keep_pause:
             self.paused = False
         self._clear()
         self.track = track
-        self._load()
+        self._load(start)
 
-    def _load(self):
+    def _load(self, start=0):
         if not self.proc or self.proc.poll() is not None:
             self._launch()
         if not self.proc:
@@ -197,6 +232,9 @@ class Engine:
             if not self.proc:
                 self._fail("The mpv player did not start again")
                 return
+        if start or self.moved:
+            self._send("set_property", "start", f"{start:.1f}" if start else "none")
+            self.moved = bool(start)
         self._send("set_property", "pause", self.paused)
         self._send("loadfile", url, "replace", reply=self.load_id)
         self.changed = True
@@ -328,6 +366,7 @@ class Engine:
             except OSError:
                 if now - self.launched > 10 and self.track and not self.error:
                     self._fail("The mpv player did not respond")
+        self._tell_eq(now)
         self._flush()
         while True:
             try:
@@ -354,6 +393,11 @@ class Engine:
             elif reply == self.load_id + 1 and self.sounding:
                 self._set_meta(msg.get("data"))
                 self.changed = True
+            elif reply == BAND and msg.get("error") != "success" and self.eq_quick:
+                self.eq_quick, self.eq_told = False, {}
+            elif reply == FILTERS and msg.get("error") != "success":
+                print(f"equalizer: {msg.get('error')}", flush=True)
+                self.eq_failed = self.changed = True
         elif event == "property-change":
             name, data = msg.get("name"), msg.get("data")
             old = self.props.get(name)

@@ -1,101 +1,113 @@
-"""Draws boxes, text, glyphs and pictures with SDL2.
+"""Draws boxes, text, signs and pictures with SDL2.
 
-The colors are module variables that set_theme() replaces, so read them as gfx.TEXT and so on.
+The colors are module variables that set_theme() replaces, so read them as gfx.TEXT and so on. Each is (red, green,
+blue, solid), all from 0 to 255. What is less solid lets more of what lies behind shine through.
 """
 
 import collections
 import ctypes as C
 import math
 
+from .pictures import ARGB, RGBA, Pictures, Rect, Surface, bind
+from .signs import Signs
+from .themes import contrast
+
 W, H = 640, 480
 
-BG = PANEL = LINE = SELECT = SELECT_TEXT = ACCENT = TEXT = SOFT = WARN = (0, 0, 0)
+BG = PANEL = LINE = SELECT = SELECT_TEXT = ACCENT = TEXT = SOFT = WARN = VISUAL = MENU = GROOVE = (0, 0, 0, 255)
+BLACK, WHITE = (0, 0, 0, 255), (255, 255, 255, 255)
 CORNERS = 0
 STYLE = "fill"
-PANEL_ALPHA = 255
+LOOK = "smooth"
+ART = 255                                   # how solid album art is
+SHADOW = 0                                  # how dark shadows are
 
-RGBA, ARGB = 0x16762004, 0x16362004         # SDL's names for the two pixel layouts
-MAX_PIXELS = 25_000_000
+_ink = {}
 
 
 class Color(C.Structure):
     _fields_ = [(n, C.c_uint8) for n in "rgba"]
 
 
-class Rect(C.Structure):
-    _fields_ = [(n, C.c_int) for n in "xywh"]
+# -- colors --------------------------------------------------------------------
+
+def weaker(color, percent):
+    """The same color with only so much of its strength."""
+    return (*color[:3], color[3] * percent // 100)
 
 
-class Surface(C.Structure):
-    _fields_ = [("flags", C.c_uint32), ("format", C.c_void_p), ("w", C.c_int), ("h", C.c_int)]
+def like(color, other):
+    """The color, as solid as the other one."""
+    return (*color[:3], other[3])
 
 
-def _bind(lib, name, result, *args):
-    f = getattr(lib, name)
-    f.restype, f.argtypes = result, args
-    return f
+def over(color, under):
+    """What is seen of a color that lies on another one."""
+    return tuple((a * color[3] + b * (255 - color[3])) // 255 for a, b in zip(color[:3], under)) + (255,)
 
 
-def picture_size(raw):
-    """Width and height from the start of a JPEG or PNG, or None for other kinds."""
-    if raw[:8] == b"\x89PNG\r\n\x1a\n":
-        return int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
-    if raw[:2] == b"\xff\xd8":
-        at = 2
-        while at + 9 < len(raw) and raw[at] == 0xFF:
-            kind = raw[at + 1]
-            if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
-                return int.from_bytes(raw[at + 7:at + 9], "big"), int.from_bytes(raw[at + 5:at + 7], "big")
-            at += 1 if kind == 0xFF else 2 + int.from_bytes(raw[at + 2:at + 4], "big")
-    return None
+def ink(wanted, on):
+    """The wanted color if text in it can be read on such a surface, or else another one of the theme that can.
+    Some themes have lines in the color of their text, or an accent that is nearly that of the selection."""
+    key = wanted, on, BG, TEXT, SELECT_TEXT
+    if len(_ink) > 500:             # as the editor for themes has always other ones
+        _ink.clear()
+    if key not in _ink:
+        under = over(on, BG)
+
+        def clear(color):
+            return contrast(over(color, under), under)
+        _ink[key] = next((c for c in (wanted, TEXT, SELECT_TEXT, BG) if clear(c) >= 4.5), None) \
+            or max((BLACK, WHITE), key=clear)
+    return _ink[key]
+
+
+def shadow(of):
+    """How dark the shadow of something in this color is."""
+    return SHADOW * of[3] // 255
+
+
+def rounded(corner):
+    """How round something is that has round corners in every theme, but among large dots."""
+    return corner if LOOK == "smooth" else 0
 
 
 class Gfx:
-    def __init__(self, font_path):
+    def __init__(self, font_folder):
         P, I, S, U8 = C.c_void_p, C.c_int, C.c_char_p, C.c_uint8
         sdl = self.sdl = C.CDLL("libSDL2-2.0.so.0")
+        self.pictures = Pictures(sdl)
         ttf = self.ttf = C.CDLL("libSDL2_ttf-2.0.so.0")
-        error = self._error = _bind(sdl, "SDL_GetError", S)
-        init = _bind(sdl, "SDL_Init", I, C.c_uint32)
-        window = _bind(sdl, "SDL_CreateWindow", P, S, I, I, I, I, C.c_uint32)
-        renderer = _bind(sdl, "SDL_CreateRenderer", P, P, I, C.c_uint32)
-        blend = _bind(sdl, "SDL_SetRenderDrawBlendMode", I, P, I)
-        self._color = _bind(sdl, "SDL_SetRenderDrawColor", I, P, U8, U8, U8, U8)
-        self._fill = _bind(sdl, "SDL_RenderFillRect", I, P, C.POINTER(Rect))
-        self._copy = _bind(sdl, "SDL_RenderCopy", I, P, P, C.POINTER(Rect), C.POINTER(Rect))
-        self._lines = _bind(sdl, "SDL_RenderDrawLines", I, P, P, I)
-        self._present = _bind(sdl, "SDL_RenderPresent", None, P)
-        self._clear = _bind(sdl, "SDL_RenderClear", I, P)
-        self._texture = _bind(sdl, "SDL_CreateTextureFromSurface", P, P, P)
-        self._query = _bind(sdl, "SDL_QueryTexture", I, P, P, P, C.POINTER(I), C.POINTER(I))
-        self._tint = _bind(sdl, "SDL_SetTextureColorMod", I, P, U8, U8, U8)
-        self._fade = _bind(sdl, "SDL_SetTextureAlphaMod", I, P, U8)
-        self._blend_texture = _bind(sdl, "SDL_SetTextureBlendMode", I, P, I)
-        self._free = _bind(sdl, "SDL_FreeSurface", None, P)
-        self._destroy = _bind(sdl, "SDL_DestroyTexture", None, P)
-        self._event = _bind(sdl, "SDL_PollEvent", I, P)
-        self._from_pixels = _bind(sdl, "SDL_CreateRGBSurfaceWithFormatFrom", P, P, I, I, I, I, C.c_uint32)
-        self._new_surface = _bind(sdl, "SDL_CreateRGBSurfaceWithFormat", P, C.c_uint32, I, I, I, C.c_uint32)
-        self._convert = _bind(sdl, "SDL_ConvertSurfaceFormat", P, P, C.c_uint32, C.c_uint32)
-        self._memory = _bind(sdl, "SDL_RWFromConstMem", P, P, I)
-        try:
-            self._shrink = _bind(sdl, "SDL_SoftStretchLinear", I, P, C.POINTER(Rect), P, C.POINTER(Rect))
-        except AttributeError:      # older SDL2
-            self._shrink = _bind(sdl, "SDL_UpperBlitScaled", I, P, C.POINTER(Rect), P, C.POINTER(Rect))
-        self._draw_text = _bind(ttf, "TTF_RenderUTF8_Blended", P, P, S, Color)
-        self._size = _bind(ttf, "TTF_SizeUTF8", I, P, S, C.POINTER(I), C.POINTER(I))
-        open_font = _bind(ttf, "TTF_OpenFont", P, S, I)
+        error = self._error = bind(sdl, "SDL_GetError", S)
+        init = bind(sdl, "SDL_Init", I, C.c_uint32)
+        window = bind(sdl, "SDL_CreateWindow", P, S, I, I, I, I, C.c_uint32)
+        renderer = bind(sdl, "SDL_CreateRenderer", P, P, I, C.c_uint32)
+        blend = bind(sdl, "SDL_SetRenderDrawBlendMode", I, P, I)
+        self._hint = bind(sdl, "SDL_SetHint", I, S, S)
+        self._color = bind(sdl, "SDL_SetRenderDrawColor", I, P, U8, U8, U8, U8)
+        self._fill = bind(sdl, "SDL_RenderFillRect", I, P, C.POINTER(Rect))
+        self._fill_all = bind(sdl, "SDL_RenderFillRects", I, P, P, I)
+        self._copy = bind(sdl, "SDL_RenderCopy", I, P, P, C.POINTER(Rect), C.POINTER(Rect))
+        self._lines = bind(sdl, "SDL_RenderDrawLines", I, P, P, I)
+        self._move = bind(sdl, "SDL_RenderSetViewport", I, P, C.POINTER(Rect))
+        self._present = bind(sdl, "SDL_RenderPresent", None, P)
+        self._clear = bind(sdl, "SDL_RenderClear", I, P)
+        self._read = bind(sdl, "SDL_RenderReadPixels", I, P, P, C.c_uint32, P, I)
+        self._to_texture = bind(sdl, "SDL_CreateTextureFromSurface", P, P, P)
+        self._query = bind(sdl, "SDL_QueryTexture", I, P, P, P, C.POINTER(I), C.POINTER(I))
+        self._tint = bind(sdl, "SDL_SetTextureColorMod", I, P, U8, U8, U8)
+        self._fade = bind(sdl, "SDL_SetTextureAlphaMod", I, P, U8)
+        self._blend_texture = bind(sdl, "SDL_SetTextureBlendMode", I, P, I)
+        self._destroy = bind(sdl, "SDL_DestroyTexture", None, P)
+        self._event = bind(sdl, "SDL_PollEvent", I, P)
+        self._from_pixels = bind(sdl, "SDL_CreateRGBSurfaceWithFormatFrom", P, P, I, I, I, I, C.c_uint32)
+        self._draw_text = bind(ttf, "TTF_RenderUTF8_Blended", P, P, S, Color)
+        self._size = bind(ttf, "TTF_SizeUTF8", I, P, S, C.POINTER(I), C.POINTER(I))
+        self._has = bind(ttf, "TTF_GlyphIsProvided", I, P, C.c_uint16)
+        open_font = bind(ttf, "TTF_OpenFont", P, S, I)
 
         if init(0x20) != 0 or ttf.TTF_Init() != 0:
             raise RuntimeError(f"SDL did not start: {error()}")
-        try:
-            image = C.CDLL("libSDL2_image-2.0.so.0")
-            image.IMG_Init(1 | 2 | 8)       # JPEG, PNG, WebP
-            self._load = _bind(image, "IMG_Load_RW", P, P, I)
-            self.images = True
-        except (OSError, AttributeError) as e:
-            print(f"no pictures: {e}", flush=True)
-            self.images = False
         centre = 0x2FFF0000
         self.window = window(b"SlangPlayer", centre, centre, W, H, 4)
         if not self.window:
@@ -105,26 +117,51 @@ class Gfx:
             raise RuntimeError(f"no renderer: {error()}")
         blend(self.r, 1)
         sdl.SDL_ShowCursor(0)
-        self.fonts = {s: open_font(font_path.encode(), s) for s in (13, 15, 17, 24)}
-        if not all(self.fonts.values()):
+
+        def opened(name, sizes):
+            return {size: open_font(f"{font_folder}/{name}.ttf".encode(), high) for size, high in sizes.items()}
+        self.smooth = opened("DejaVuSans", {s: s for s in (11, 13, 15, 17, 24)})
+        if not all(self.smooth.values()):
             raise RuntimeError(f"no font: {error()}")
+        # Letters in large dots are ten of those high, and only clear if a dot is a whole number of pixels wide.
+        dots = {11: 10, 13: 20, 15: 20, 17: 20, 24: 20}
+        self.looks = {"smooth": self.smooth, "arcade": opened("pixels", dots), "dots": opened("dots", dots)}
+        self.fonts, self.look = self.smooth, "smooth"
+        self.known = {}             # which letters a font in dots has
         self.cache = collections.OrderedDict()
         self.widths = {}
         self.masks = {}
+        self.colored = {}           # the color that a mask was last drawn in
         self.back, self.dim = None, 0
         self._buffer = C.create_string_buffer(128)
+        self.signs = Signs(self)
+
+    def set_colors(self, theme):
+        """Use the colors, corners and letters of a theme. This is quick, so a part of the screen can have others."""
+        c, solid = theme["colors"], theme["opacity"]
+
+        def shade(part, as_solid_as=None):
+            return (*c[part], solid.get(as_solid_as or part, 100) * 255 // 100)
+        light = contrast(c["background"], (0, 0, 0)) > 9        # then a weaker shadow is enough
+        # What a time line or scroll bar runs in. In some themes the color of lines is nearly that of the bar itself.
+        apart = min(contrast(c["line"], c["accent"]), contrast(c["line"], c["soft"])) > 2
+        globals().update(
+            {part.upper(): shade(part) for part in c}, BG=(*c["background"], 255), MENU=shade("background", "menu"),
+            GROOVE=shade("line") if apart else weaker(shade("soft"), 35), CORNERS=theme["corners"],
+            STYLE=theme["selection"], LOOK=theme["look"],
+            ART=solid.get("art", 100) * 255 // 100, SHADOW=(90 if light else 204) * solid.get("shadow", 100) // 100)
+        self.look = theme["look"]
+        fonts = self.looks[self.look]
+        self.fonts = fonts if all(fonts.values()) else self.smooth
 
     def set_theme(self, theme, blur=0):
-        """Use these colors, and the picture if there is one, blurred as in decode()."""
-        c = theme["colors"]
-        globals().update(
-            BG=c["background"], PANEL=c["panel"], LINE=c["line"], SELECT=c["select"],
-            SELECT_TEXT=c["select_text"], ACCENT=c["accent"], TEXT=c["text"], SOFT=c["soft"],
-            WARN=c["warn"], CORNERS=theme["corners"], STYLE=theme["selection"],
-            PANEL_ALPHA=theme["panel_opacity"] * 255 // 100)
+        """Use a theme for all, and its picture if there is one, blurred as in decode()."""
+        self.set_colors(theme)
+        _ink.clear()
         self.forget(self.back)
-        picture = self.decode(theme["image"], W, H, blur) if theme["image"] else None
-        self.back = self.adopt(picture) if picture else None
+        # The large dots of the hidden looks must keep their size, or they would not all be alike.
+        self.back = self.adopt(theme["image"] and self.pictures.decode(
+            theme["image"], W, H, blur, whole=theme["look"] == "smooth"))
         self.dim = theme["dim"] * 255 // 100
 
     def quit_requested(self):
@@ -137,69 +174,118 @@ class Gfx:
     def begin(self, back=None, fade=0):
         """Start a frame on this picture, faded by a percentage, or else on the theme's own."""
         back, dim = (back, fade * 255 // 100) if back else (self.back, self.dim)
-        self._color(self.r, *BG, 255)
+        self._color(self.r, *BG)
         self._clear(self.r)
         if back:
+            self._fade(back, 255)
             self._copy(self.r, back, None, None)
-            self.box(0, 0, W, H, BG, dim)
+            self.box(0, 0, W, H, (*BG[:3], dim))
 
     def end(self):
+        if self.look == "arcade":
+            # The dark lines between the rows of an old screen.
+            if "lines" not in self.masks:
+                self.masks["lines"] = self.mask(1, H, b"\x42\0\0" * (H // 3))
+            self.stamp(self.masks["lines"], 0, 0, W, H, BLACK)
         self._present(self.r)
 
     # -- shapes ------------------------------------------------------------
 
-    def box(self, x, y, w, h, color, alpha=255, round=0):
+    def box(self, x, y, w, h, color, round=0):
         x, y, w, h = int(x), int(y), int(w), int(h)
-        if w <= 0 or h <= 0 or alpha <= 0:
+        if w <= 0 or h <= 0 or color[3] <= 0:
             return
         r = min(round, w // 2, h // 2)
-        self._color(self.r, *color, alpha)
+        self._color(self.r, *color)
         if r < 2:
             self._fill(self.r, C.byref(Rect(x, y, w, h)))
             return
-        for part in ((x, y + r, w, h - 2 * r), (x + r, y, w - 2 * r, r),
-                     (x + r, y + h - r, w - 2 * r, r)):
+        for part in ((x, y + r, w, h - 2 * r), (x + r, y, w - 2 * r, r), (x + r, y + h - r, w - 2 * r, r)):
             if part[2] > 0 and part[3] > 0:
                 self._fill(self.r, C.byref(Rect(*part)))
-        disc = self._mask(("disc", r), 2 * r, 2 * r,
-                          lambda px, py: (px - r) ** 2 + (py - r) ** 2 <= r * r)
-        self._tint(disc, *color)
-        self._fade(disc, alpha)
+        self._corners(x, y, w, h, r, r, color)
+
+    def boxes(self, places, color):
+        """Many boxes in one color, each as whole numbers (x, y, w, h)."""
+        if places and color[3] > 0:
+            self._color(self.r, *color)
+            self._fill_all(self.r, (Rect * len(places))(*places), len(places))
+
+    def frame(self, x, y, w, h, color, round=0, thick=2):
+        """The outline of a box."""
+        x, y, w, h = int(x), int(y), int(w), int(h)
+        r = min(round, w // 2, h // 2)
+        r = r if r >= 2 else 0
+        self._color(self.r, *color)
+        side, inner = (y + r, h - 2 * r) if r else (y + thick, h - 2 * thick), w - 2 * r
+        for part in ((x + r, y, inner, thick), (x + r, y + h - thick, inner, thick),
+                     (x, side[0], thick, side[1]), (x + w - thick, side[0], thick, side[1])):
+            if part[2] > 0 and part[3] > 0:
+                self._fill(self.r, C.byref(Rect(*part)))
+        if r:
+            self._corners(x, y, w, h, r, min(thick, r), color)
+
+    def _corners(self, x, y, w, h, r, thick, color):
+        """The four round corners of a box, or of a frame that is thinner than its corners are round."""
+        if (r, thick) not in self.masks:
+            dots = bytearray()
+            for row in range(2 * r):
+                for column in range(2 * r):
+                    far = math.hypot(column + .5 - r, row + .5 - r)
+                    seen = r + .5 - far
+                    if thick < r:
+                        seen = min(seen, far - (r - thick) + .5)
+                    dots.append(int(255 * max(0, min(1, seen))))
+            self.masks[r, thick] = self.mask(2 * r, 2 * r, bytes(dots))
+        disc = self.masks[r, thick]
+        self._paint(disc, color)
         for right in (0, 1):
             for low in (0, 1):
                 self._copy(self.r, disc, C.byref(Rect(right * r, low * r, r, r)),
                            C.byref(Rect(x + right * (w - r), y + low * (h - r), r, r)))
 
-    def line(self, points, color, alpha=255, thick=2):
-        """A line through these (x, y) points."""
-        self._color(self.r, *color, alpha)
-        for lower in range(thick):
-            flat = (C.c_int * (2 * len(points)))(*[
-                int(v) for x, y in points for v in (x, y + lower)])
-            self._lines(self.r, flat, len(points))
+    @staticmethod
+    def path(points):
+        """The way through these (x, y) points, for lines()."""
+        return (C.c_int * (2 * len(points)))(*[int(v) for point in points for v in point])
+
+    def lines(self, path, colors):
+        """Draws a path once for each (dx, dy, color), moved by so much."""
+        for dx, dy, color in colors:
+            self._move(self.r, C.byref(Rect(dx, dy, W, H)))
+            self._color(self.r, *color)
+            self._lines(self.r, path, len(path) // 2)
+        self._move(self.r, None)
 
     def panel(self, x, y, w, h, round=0):
-        self.box(x, y, w, h, PANEL, PANEL_ALPHA, round)
+        self.box(x, y, w, h, PANEL, round)
 
-    def _mask(self, key, w, h, inside):
-        """A white shape with soft edges, made once and then tinted. inside(x, y) is its outline."""
+    def mask(self, w, h, dots, sharp=False):
+        """A white texture that is as solid as these dots, a byte for each. It gets its color as it is drawn."""
+        pixels = bytearray(b"\xff") * (w * h * 4)
+        pixels[3::4] = dots
+        raw = (C.c_char * len(pixels)).from_buffer(pixels)
+        return self.adopt(self._from_pixels(raw, w, h, 32, w * 4, RGBA), sharp)
+
+    def _paint(self, mask, color):
+        """Give a mask its color, if it does not have that already from the frame before."""
+        if self.colored.get(mask) != color:
+            self.colored[mask] = color
+            self._tint(mask, *color[:3])
+            self._fade(mask, color[3])
+
+    def stamp(self, mask, x, y, w, h, color):
+        self._paint(mask, color)
+        self._copy(self.r, mask, None, C.byref(Rect(int(x), int(y), int(w), int(h))))
+
+    def shape(self, key, x, y, w, h, color, inside):
+        """A shape with soft edges, worked out once. inside(x, y) is its outline."""
         if key not in self.masks:
             steps = [0.125, 0.375, 0.625, 0.875]
-            pixels = bytearray()
-            for y in range(h):
-                for x in range(w):
-                    hits = sum(inside(x + a, y + b) for a in steps for b in steps)
-                    pixels += b"\xff\xff\xff" + bytes([hits * 255 // 16])
-            raw = (C.c_char * len(pixels)).from_buffer(pixels)
-            surface = self._from_pixels(raw, w, h, 32, w * 4, RGBA)
-            self.masks[key] = self.adopt(surface)
-        return self.masks[key]
-
-    def glyph(self, key, x, y, w, h, color, inside, alpha=255):
-        texture = self._mask((key, w, h), w, h, inside)
-        self._tint(texture, *color)
-        self._fade(texture, alpha)
-        self._copy(self.r, texture, None, C.byref(Rect(int(x), int(y), w, h)))
+            self.masks[key] = self.mask(w, h, bytes(
+                sum(inside(px + a, py + b) for a in steps for b in steps) * 255 // 16
+                for py in range(h) for px in range(w)))
+        self.stamp(self.masks[key], x, y, w, h, color)
 
     def battery(self, x, y, percent, charging):
         """A battery 30 wide and 14 high."""
@@ -210,95 +296,92 @@ class Gfx:
         if charging:
             bolt = [(6, 0), (1, 8), (5, 8), (3, 14), (10, 5), (6, 5), (8, 0)]
             wide = [(px + (1.6 if px > 5 else -1.6), py) for px, py in bolt]
-            self.glyph("bolt edge", x + 6, y - 1, 14, 16, BG,
-                       lambda px, py: _in_polygon(px - 2, py - 1, wide))
-            self.glyph("bolt", x + 6, y - 1, 14, 16, color,
-                       lambda px, py: _in_polygon(px - 2, py - 1, bolt))
+            self.shape("bolt edge", x + 6, y - 1, 14, 16, BG, lambda px, py: _in_polygon(px - 2, py - 1, wide))
+            self.shape("bolt", x + 6, y - 1, 14, 16, color, lambda px, py: _in_polygon(px - 2, py - 1, bolt))
 
     def wifi(self, x, y, percent):
         """A Wi-Fi fan 22 wide and 16 high. percent is 0 when not connected."""
-        level = 0 if not percent else 1 if percent < 30 else 2 if percent < 50 else \
-            3 if percent < 75 else 4
+        level = 0 if not percent else 1 if percent < 30 else 2 if percent < 50 else 3 if percent < 75 else 4
+        faint = weaker(SOFT, 31)
+        if self.look != "smooth":
+            self.signs.wifi(x, y, level, TEXT, faint if level else WARN)
+            return
         for n, (near, far) in enumerate(((0, 2.4), (4.6, 6.8), (9, 11.2), (13.2, 15.4)), 1):
             def part(px, py, near=near, far=far):
                 dx, dy = px - 11, 14.6 - py
                 d = math.hypot(dx, dy)
                 return near <= d <= far and (near == 0 or dy >= abs(dx) * 0.98)
-            on = n <= level
-            self.glyph(f"wifi {n}", x, y, 22, 17, TEXT if on else SOFT, part, 255 if on else 80)
+            self.shape(f"wifi {n}", x, y, 22, 17, TEXT if n <= level else faint, part)
         if not level:
-            self.glyph("wifi off", x, y, 22, 17, WARN,
-                       lambda px, py: abs((px - 3) - (py - 1)) < 1.6 and 1 <= py <= 16)
+            self.shape("wifi off", x, y, 22, 17, WARN, lambda px, py: abs((px - 3) - (py - 1)) < 1.6 and 1 <= py <= 16)
 
     # -- pictures ----------------------------------------------------------
 
-    def decode(self, raw, w, h, blur=0):
-        """Turn a picture file into a surface of this size, cut to fit. Safe on any thread.
-
-        blur is how many times to halve the picture before it is stretched back out.
-        """
-        size = picture_size(raw)
-        if not self.images or size and size[0] * size[1] > MAX_PIXELS:
-            return None
-        loaded = self._load(self._memory(raw, len(raw)), 1)
-        if not loaded:
-            return None
-        picture = self._convert(loaded, ARGB, 0)
-        self._free(loaded)
+    def snapshot(self, blur):
+        """What was drawn since begin(), out of focus, as a texture. None if this screen cannot be read."""
+        picture = self.pictures.blank(W, H)
         if not picture:
             return None
         seen = Surface.from_address(picture)
-        cut_w = min(seen.w, max(1, seen.h * w // h))
-        cut_h = min(seen.h, max(1, seen.w * h // w))
-        part = Rect((seen.w - cut_w) // 2, (seen.h - cut_h) // 2, cut_w, cut_h)
-        while (part.w, part.h) != (w, h) or (part.x, part.y) != (0, 0):
-            # Halving first keeps every pixel's share, so large covers do not look gritty.
-            to = (max(w, part.w // 2), max(h, part.h // 2)) if part.w > w and part.h > h else (w, h)
-            picture, part = self._resized(picture, part, *to), Rect(0, 0, *to)
-            if not picture:
-                return None
-        # Stretching back in the same small steps is what makes the blur smooth.
-        steps = [(max(2, w >> n), max(2, h >> n)) for n in range(blur + 1)]
-        for to in steps[1:] + steps[-2::-1]:
-            picture = picture and self._resized(picture, None, *to)
-        return picture
-
-    def _resized(self, picture, part, w, h):
-        """A new surface with (part of) the picture at another size. Frees the old one."""
-        new = self._new_surface(0, w, h, 32, ARGB)
-        if new:
-            self._shrink(picture, part and C.byref(part), new, None)
-        self._free(picture)
-        return new
-
-    def adopt(self, surface):
-        """Turn a surface into a texture. Main thread only."""
-        texture = self._texture(self.r, surface)
-        self._free(surface)
+        if self._read(self.r, None, ARGB, seen.pixels, seen.pitch) != 0:
+            print(f"no snapshot: {self._error()}", flush=True)
+            self.pictures.discard(picture)
+            return None
+        texture = self.adopt(self.pictures.soft(picture, blur))
         if texture:
+            self._blend_texture(texture, 0)
+        return texture
+
+    def texture(self, picture, sharp=False):
+        """What a picture is drawn with. Main thread only. The dots of a sharp one stay squares when drawn larger."""
+        self._hint(b"SDL_RENDER_SCALE_QUALITY", b"0" if sharp else b"1")
+        texture = self._to_texture(self.r, picture) if picture else None
+        if texture:
+            self.colored.pop(texture, None)     # another one may have had this address before
             self._blend_texture(texture, 1)
         return texture
 
-    def discard(self, surface):
-        if surface:
-            self._free(surface)
+    def adopt(self, picture, sharp=False):
+        """The same, but the picture itself is gone then."""
+        texture = self.texture(picture, sharp)
+        self.pictures.discard(picture)
+        return texture
 
     def forget(self, texture):
         if texture:
             self._destroy(texture)
 
-    def picture(self, texture, x, y, w, h):
-        self._copy(self.r, texture, None, C.byref(Rect(int(x), int(y), w, h)))
+    def picture_in(self, texture, room, place, size):
+        """Draw a picture at a place in a part of the screen, (x, y, w, h). What goes beyond that part is cut off."""
+        self._fade(texture, 255)
+        self._move(self.r, C.byref(Rect(*room)))
+        self._copy(self.r, texture, None, C.byref(Rect(*(round(n) for n in (*place, *size)))))
+        self._move(self.r, None)
+
+    def picture(self, texture, x, y, w, h, solid=255):
+        self._fade(texture, solid)
+        self._copy(self.r, texture, None, C.byref(Rect(int(x), int(y), int(w), int(h))))
 
     # -- text --------------------------------------------------------------
 
+    def _font(self, text, size):
+        """The font of this look, or the smooth one if that is missing a letter."""
+        font = self.fonts[size]
+        if self.fonts is not self.smooth:
+            for letter in text:
+                if (self.look, letter) not in self.known:
+                    self.known[self.look, letter] = ord(letter) < 0x10000 and self._has(font, ord(letter)) != 0
+                if not self.known[self.look, letter]:
+                    return self.smooth[max(15, min(17, size))]
+        return font
+
     def width(self, text, size):
-        key = (text, size)
+        key = (self.look, text, size)
         if key not in self.widths:
             if len(self.widths) > 2000:
                 self.widths.clear()
             w = C.c_int()
-            self._size(self.fonts[size], text.encode("utf-8", "replace"), C.byref(w), None)
+            self._size(self._font(text, size), text.encode("utf-8", "replace"), C.byref(w), None)
             self.widths[key] = w.value
         return self.widths[key]
 
@@ -335,17 +418,15 @@ class Gfx:
 
     def text(self, text, x, y, size=17, color=None, align="left", room=0):
         """Draw text with y at its vertical middle. Returns its width."""
-        color = color or TEXT
         text = self.fit(text, size, room) if room else clean(text)
         if not text:
             return 0
-        key = (text, size, color)
+        key = (self.look, text, size)
         if key in self.cache:
             self.cache.move_to_end(key)
         else:
-            surface = self._draw_text(self.fonts[size], text.encode("utf-8", "replace"),
-                                      Color(*color, 255))
-            texture = self.adopt(surface) if surface else None
+            surface = self._draw_text(self._font(text, size), text.encode("utf-8", "replace"), Color(*WHITE))
+            texture = self.adopt(surface)
             if not texture:
                 return 0
             w, h = C.c_int(), C.c_int()
@@ -355,7 +436,7 @@ class Gfx:
                 self._destroy(self.cache.popitem(last=False)[1][0])
         texture, w, h = self.cache[key]
         x -= {"left": 0, "centre": w // 2, "right": w}[align]
-        self._copy(self.r, texture, None, C.byref(Rect(int(x), int(y - h // 2), w, h)))
+        self.stamp(texture, x, y - h // 2, w, h, color or TEXT)
         return w
 
     def close(self):
@@ -364,7 +445,7 @@ class Gfx:
 
 
 def clean(text):
-    return "".join(c if c.isprintable() else " " for c in text)
+    return text if text.isprintable() else "".join(c if c.isprintable() else " " for c in text)
 
 
 def _in_polygon(x, y, points):

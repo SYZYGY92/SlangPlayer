@@ -14,16 +14,26 @@ import sys
 import threading
 import time
 
+# What can be chosen, with the names in the menu.
+KINDS = {"bars": "10 bands", "bars31": "31 bands", "level": "Level meter", "wave": "Waveform", "scope": "Oscilloscope",
+         "off": "Off"}
 RATE = 22050
 WINDOW = 1024                       # samples looked at each time, about 1/20 second
 SIZE = 512                          # samples in the frequency measurement
 POINTS = 149                        # points along the waveform
 GHOSTS = 6                          # older waveforms that fade away behind the newest
 HOLD = 1.5                          # seconds a level peak stays before it sinks
+RANGE = 48                          # decibels from the bottom of the level meter to its top
+# The oscilloscope shows a 25th of a second as a ring of so many points, each of four samples. The last ones fade into
+# what is right before the first, so that the ring closes.
+RING, SEAM, TRACES = 220, 36, 4
 EDGES = [40 * 250 ** (n / 10) for n in range(11)]       # ten bands, 40 Hz to 10 kHz
 COMMAND = ["pw-record", "--format=s16", f"--rate={RATE}", "--channels=2", "--latency=40ms",
            "-P", "stream.capture.sink=true", "-"]
 
+_COS = [math.cos(2 * math.pi * n / RING) for n in range(RING)]
+_SIN = [math.sin(2 * math.pi * n / RING) for n in range(RING)]
+_LATE = [(n / SEAM) ** 2 * (3 - 2 * n / SEAM) for n in range(SEAM)]
 _HANN = [0.5 - 0.5 * math.cos(2 * math.pi * i / (SIZE - 1)) for i in range(SIZE)]
 _TURNS = {n: [cmath.exp(-2j * math.pi * k / n) for k in range(n // 2)]
           for n in (2 ** p for p in range(1, 10))}
@@ -99,16 +109,31 @@ def _fft(x):
     return list(map(operator.add, even, odd)) + list(map(operator.sub, even, odd))
 
 
+class Trace:
+    """Values from -1 to 1 along a line. path is where that was drawn, so that it need not be worked out again."""
+
+    __slots__ = "values", "path"
+
+    def __init__(self, values):
+        self.values, self.path = values, None
+
+
 class Frame:
-    """What one moment of sound looks like. Every number is between 0 and 1, the wave -1 to 1."""
+    """What one moment of sound looks like. Every number is between 0 and 1, the wave and the ring -1 to 1."""
 
-    def __init__(self, raw, gain, bass=None):
+    def __init__(self, raw, gain, bass=None, ring=False):
         left, right = _sides(raw)
-        self.levels = [self._level(left), self._level(right)]
+        self.levels = [self._level(left[-WINDOW:]), self._level(right[-WINDOW:])]
         mono = [v / 65536 for v in map(operator.add, left, right)]
+        self.ring = None
+        if ring:
+            start = self._start(mono[SEAM * 4:-RING * 4]) + SEAM * 4
+            sides = [self._around(side, start) for side in (left, right)]
+            # Quiet music is slowly enlarged, but within a song the loud parts still stand out.
+            gain.reach = max(max(map(max, sides)), -min(map(min, sides)), gain.reach * 0.995, 0.1)
+            self.ring = [[v / gain.reach for v in side] for side in sides]
 
-        # Start where the wave crosses zero going up, so that it holds still.
-        start = next((i for i in range(1, WINDOW - SIZE) if mono[i - 1] <= 0 < mono[i]), 0)
+        start = self._start(mono[:-SIZE])
         part = mono[start:start + SIZE]
         peak = max(max(part), -min(part))
         gain.wave = max(peak, gain.wave * 0.97, 0.03)
@@ -125,6 +150,34 @@ class Frame:
         loud = [20 * math.log10(p + 1e-6) for p in power]
         gain.top = max(max(loud), gain.top - 0.25, -50)
         self.bands = [max(0.0, min(1.0, 1 + (v - gain.top) / 42)) for v in loud]
+
+    @staticmethod
+    def _start(mono):
+        """Where the sound goes up through zero to its strongest part. A picture that starts there holds still."""
+        best = at = 0
+        most = total = 0.0
+        before = 1.0                # nothing counts before the first crossing
+        for n, now in enumerate(mono):
+            if before <= 0 < now:
+                at, total = n, 0.0
+            before = now
+            total += now
+            if total > most and at:
+                most, best = total, at
+        return best
+
+    @staticmethod
+    def _around(side, start):
+        """One side of the sound for the ring, without what would only move that as a whole: its mean, and a wave as
+        long as the ring."""
+        part = side[start - SEAM * 4:start + RING * 4]
+        ring = [(a + b + c + d) / 131072 for a, b, c, d in zip(part[::4], part[1::4], part[2::4], part[3::4])]
+        before, ring = ring[:SEAM], ring[SEAM:]
+        for n, late in enumerate(_LATE, RING - SEAM):
+            ring[n] += (before[n - RING + SEAM] - ring[n]) * late
+        mean = sum(ring) / RING
+        x, y = (sum(map(operator.mul, ring, turn)) * 2 / RING for turn in (_COS, _SIN))
+        return [v - mean - x * c - y * s for v, c, s in zip(ring, _COS, _SIN)]
 
     @staticmethod
     def _fine(high, kept):
@@ -148,7 +201,7 @@ class Gain:
     """Follows how loud the sound is, so that quiet music also moves."""
 
     def __init__(self):
-        self.wave, self.top = 0.03, -50.0
+        self.wave, self.top, self.reach = 0.03, -50.0, 1.0
 
 
 class Visual:
@@ -162,8 +215,10 @@ class Visual:
         self.levels = [0.0, 0.0]
         self.tops = [0.0, 0.0]      # peaks, which stay a while and then sink
         self.held = [0.0, 0.0]      # until when they stay
+        self.wave = Trace([0.0] * POINTS)
         self.trail = []             # older waveforms, newest first
-        self.fine = False           # measure 31 bands instead of 10
+        self.traces = []            # the left and the right side around the ring, newest first
+        self.kind = "bars"
 
     def want(self, on):
         """Call often. Starts or stops listening. Returns True when there is something new."""
@@ -204,9 +259,8 @@ class Visual:
                 sunk = top if now < self.held[i] else top - 0.012
                 self.tops[i] = max(self.levels[i], sunk)
         self.trail = [self.wave, *self.trail][:GHOSTS]
-        self.wave = frame.wave
-
-    wave = [0.0] * POINTS
+        self.wave = Trace(frame.wave)
+        self.traces = [[Trace(side) for side in frame.ring], *self.traces][:TRACES] if frame.ring else []
 
     @staticmethod
     def _settle(shown, caps, new):
@@ -215,8 +269,8 @@ class Visual:
             caps[i] = max(shown[i], caps[i] - 0.02)
 
     def _listen(self, proc):
-        held, need, gain, fd = b"", WINDOW * 4, Gain(), proc.stdout.fileno()
-        bass = None
+        held, gain, fd, bass = b"", Gain(), proc.stdout.fileno(), None
+        new = b""                   # what came since the last frame
         while True:
             try:
                 data = os.read(fd, 65536)
@@ -224,16 +278,18 @@ class Visual:
                 return
             if not data:
                 return
-            held += data
-            whole = len(held) // 4 * 4
-            if whole >= need:
+            new += data
+            whole = len(new) // 4 * 4
+            if whole >= WINDOW * 4:
                 # If the computer is busy, skip to the newest sound and stay in time.
-                raw, new, held = held[whole - need:whole], held[:whole], held[whole:]
+                fresh, new = new[:whole], new[whole:]
+                held = (held + fresh)[-WINDOW * 6:]
                 if proc is self.proc:
-                    bass = (bass or Bass()) if self.fine else None
+                    bass = (bass or Bass()) if self.kind == "bars31" else None
                     if bass:
-                        bass.feed(new)
-                    self.frame = Frame(raw, gain, bass)
+                        bass.feed(fresh)
+                    ring = self.kind == "scope" and len(held) == WINDOW * 6
+                    self.frame = Frame(held if ring else held[-WINDOW * 4:], gain, bass, ring)
                     self.fails = 0
 
     def _stop(self):
@@ -246,7 +302,7 @@ class Visual:
             proc.wait()
         self.bands, self.caps = [0.0] * 10, [0.0] * 10
         self.levels, self.tops, self.held = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
-        self.wave, self.trail = [0.0] * POINTS, []
+        self.wave, self.trail, self.traces = Trace([0.0] * POINTS), [], []
 
     def close(self):
         if self.proc:
