@@ -16,7 +16,7 @@ import time
 
 # What can be chosen, with the names in the menu.
 KINDS = {"bars": "10 bands", "bars31": "31 bands", "level": "Level meter", "wave": "Waveform", "scope": "Oscilloscope",
-         "off": "Off"}
+         "scope_xy": "Oscilloscope XY", "off": "Off"}
 RATE = 22050
 WINDOW = 1024                       # samples looked at each time, about 1/20 second
 SIZE = 512                          # samples in the frequency measurement
@@ -27,6 +27,10 @@ RANGE = 48                          # decibels from the bottom of the level mete
 # The oscilloscope shows a 25th of a second as a ring of so many points, each of four samples. The last ones fade into
 # what is right before the first, so that the ring closes.
 RING, SEAM, TRACES = 220, 36, 4
+# It opens from its middle: fully at the loudest of the last while, and not at all at so many decibels less.
+SHUT = 30
+HALF = .07                          # seconds in which it closes by half when nothing plays
+APART = 6                           # how many times larger XY can show what is different between the two sides
 EDGES = [40 * 250 ** (n / 10) for n in range(11)]       # ten bands, 40 Hz to 10 kHz
 COMMAND = ["pw-record", "--format=s16", f"--rate={RATE}", "--channels=2", "--latency=40ms",
            "-P", "stream.capture.sink=true", "-"]
@@ -110,18 +114,19 @@ def _fft(x):
 
 
 class Trace:
-    """Values from -1 to 1 along a line. path is where that was drawn, so that it need not be worked out again."""
+    """Values from -1 to 1 along a line, and how large that is drawn, from 0 to 1. path is where it was drawn, so that
+    it need not be worked out again."""
 
-    __slots__ = "values", "path"
+    __slots__ = "values", "size", "path"
 
-    def __init__(self, values):
-        self.values, self.path = values, None
+    def __init__(self, values, size=1.0):
+        self.values, self.size, self.path = values, size, None
 
 
 class Frame:
     """What one moment of sound looks like. Every number is between 0 and 1, the wave and the ring -1 to 1."""
 
-    def __init__(self, raw, gain, bass=None, ring=False):
+    def __init__(self, raw, gain, bass=None, ring=False, pairs=False, bands=True):
         left, right = _sides(raw)
         self.levels = [self._level(left[-WINDOW:]), self._level(right[-WINDOW:])]
         mono = [v / 65536 for v in map(operator.add, left, right)]
@@ -129,9 +134,13 @@ class Frame:
         if ring:
             start = self._start(mono[SEAM * 4:-RING * 4]) + SEAM * 4
             sides = [self._around(side, start) for side in (left, right)]
-            # Quiet music is slowly enlarged, but within a song the loud parts still stand out.
-            gain.reach = max(max(map(max, sides)), -min(map(min, sides)), gain.reach * 0.995, 0.1)
+            # Quiet parts are soon enlarged, as the size of the ring already shows how loud it is.
+            gain.reach = max(max(map(max, sides)), -min(map(min, sides)), gain.reach * 0.985, 0.1)
             self.ring = [[v / gain.reach for v in side] for side in sides]
+            now = max(self.levels)
+            gain.loud = max(now, gain.loud - .0005, .45)
+            self.size = max(0.0, 1 - (gain.loud - now) * RANGE / SHUT) ** 1.3
+        self.pairs = self._pairs(left[-WINDOW:], right[-WINDOW:], gain) if pairs else None
 
         start = self._start(mono[:-SIZE])
         part = mono[start:start + SIZE]
@@ -139,6 +148,9 @@ class Frame:
         gain.wave = max(peak, gain.wave * 0.97, 0.03)
         self.wave = [part[i * (SIZE - 1) // (POINTS - 1)] / gain.wave for i in range(POINTS)]
 
+        self.bands = None
+        if not bands:
+            return
         # Music has less energy in the high bands, so they are lifted a little.
         high = list(map(operator.mul, mono[-SIZE:], _HANN))
         if bass:
@@ -180,6 +192,18 @@ class Frame:
         return [v - mean - x * c - y * s for v, c, s in zip(ring, _COS, _SIN)]
 
     @staticmethod
+    def _pairs(left, right, gain):
+        """Two lines of (across, up). Across is what both sides have in common at a moment, so that music lies flat, and
+        up is how much the left one is above the right one, or in the second line below it. Four samples make a point.
+        Most music has little that is different, so that is enlarged by itself."""
+        a, b = ([sum(four) for four in zip(side[::4], side[1::4], side[2::4], side[3::4])] for side in (left, right))
+        both, apart = list(map(operator.add, a, b)), list(map(operator.sub, a, b))
+        gain.pairs = max(max(both), -min(both), gain.pairs * .995, 20000)
+        gain.apart = max(max(apart), -min(apart), gain.apart * .985, gain.pairs / APART)
+        both, apart = [v / gain.pairs for v in both], [v / gain.apart for v in apart]
+        return [list(zip(both, apart)), [(v, -w) for v, w in zip(both, apart)]]
+
+    @staticmethod
     def _fine(high, kept):
         """The strength of 31 bands. One transform measures both sounds, as one is made the
         imaginary part, and the two results are then taken apart."""
@@ -201,7 +225,7 @@ class Gain:
     """Follows how loud the sound is, so that quiet music also moves."""
 
     def __init__(self):
-        self.wave, self.top, self.reach = 0.03, -50.0, 1.0
+        self.wave, self.top, self.reach, self.loud, self.pairs, self.apart = 0.03, -50.0, 1.0, 0.45, 20000, 0
 
 
 class Visual:
@@ -218,14 +242,18 @@ class Visual:
         self.wave = Trace([0.0] * POINTS)
         self.trail = []             # older waveforms, newest first
         self.traces = []            # the left and the right side around the ring, newest first
+        self.knots = []             # the two lines of the oscilloscope XY, newest first
+        self.size = 0.0             # how far the oscilloscope is open
+        self.then = 0.0             # when that was last looked at
         self.kind = "bars"
+        self.alone = False          # without the three small bars of the header, so only some kinds need the bands
 
     def want(self, on):
         """Call often. Starts or stops listening. Returns True when there is something new."""
         if not on:
             if self.proc:
                 self._stop()
-            return False
+            return self._shut(time.monotonic())
         if self.proc and self.proc.poll() is not None:
             self._stop()
             self.fails += 1
@@ -240,6 +268,8 @@ class Visual:
             except OSError as e:
                 print(f"visual: {e}", flush=True)
                 self.fails = 3
+        if not self.proc:
+            return self._shut(time.monotonic())
         frame, self.frame = self.frame, None
         if not frame:
             return False
@@ -247,9 +277,10 @@ class Visual:
         return True
 
     def _show(self, frame, now):
-        if len(self.bands) != len(frame.bands):
-            self.bands, self.caps = [0.0] * len(frame.bands), [0.0] * len(frame.bands)
-        self._settle(self.bands, self.caps, frame.bands)
+        if frame.bands:
+            if len(self.bands) != len(frame.bands):
+                self.bands, self.caps = [0.0] * len(frame.bands), [0.0] * len(frame.bands)
+            self._settle(self.bands, self.caps, frame.bands)
         tops = self.tops[:]
         self._settle(self.levels, self.tops, frame.levels)
         for i, top in enumerate(tops):
@@ -260,7 +291,25 @@ class Visual:
                 self.tops[i] = max(self.levels[i], sunk)
         self.trail = [self.wave, *self.trail][:GHOSTS]
         self.wave = Trace(frame.wave)
-        self.traces = [[Trace(side) for side in frame.ring], *self.traces][:TRACES] if frame.ring else []
+        self.then = now
+        if frame.ring:              # opens quickly and closes slowly, so that it moves with the beat
+            self.size += (frame.size - self.size) * (.45 if frame.size > self.size else .16)
+            self.traces = [[Trace(side, self.size) for side in frame.ring], *self.traces][:TRACES]
+        else:
+            self.traces, self.size = [], 1.0 if frame.pairs else 0.0
+        self.knots = [[Trace(line) for line in frame.pairs], *self.knots][:TRACES] if frame.pairs else []
+
+    def _shut(self, now):
+        """The oscilloscope goes back to its middle. Returns False once it is gone."""
+        if not (self.traces or self.knots):
+            return False
+        self.size *= .5 ** (max(0, min(.1, now - self.then)) / HALF)
+        self.then = now
+        if self.size < .03:
+            self.traces, self.knots, self.size = [], [], 0.0
+        for trace in (line for pair in self.traces + self.knots for line in pair):
+            trace.size = min(trace.size, self.size)
+        return True
 
     @staticmethod
     def _settle(shown, caps, new):
@@ -289,7 +338,8 @@ class Visual:
                     if bass:
                         bass.feed(fresh)
                     ring = self.kind == "scope" and len(held) == WINDOW * 6
-                    self.frame = Frame(held if ring else held[-WINDOW * 4:], gain, bass, ring)
+                    self.frame = Frame(held if ring else held[-WINDOW * 4:], gain, bass, ring, self.kind == "scope_xy",
+                                       not self.alone or self.kind.startswith("bars"))
                     self.fails = 0
 
     def _stop(self):
@@ -302,7 +352,7 @@ class Visual:
             proc.wait()
         self.bands, self.caps = [0.0] * 10, [0.0] * 10
         self.levels, self.tops, self.held = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
-        self.wave, self.trail, self.traces = Trace([0.0] * POINTS), [], []
+        self.wave, self.trail = Trace([0.0] * POINTS), []
 
     def close(self):
         if self.proc:

@@ -220,7 +220,7 @@ class Engine:
         looks_hls = "hls" in url.lower() or "m3u8" in url.lower()
         force = self.tries % 2 == 0 if extension(path) == "hls" else (
             looks_hls and self.tries % 2 == 1)
-        print(f"play: {url}" + (" as HLS" if force else ""), flush=True)
+        print(f"play: {time.strftime('%H:%M:%S')} {url}" + (" as HLS" if force else ""), flush=True)
         if force:
             self._send("set_property", "demuxer-lavf-format", "hls")
             self._send("set_property", "demuxer-lavf-o", "allowed_extensions=ALL")
@@ -431,7 +431,7 @@ class Engine:
                     self.detail = str(msg["file_error"])
         elif event == "log-message":
             self.detail = str(msg.get("text", "")).strip() or self.detail
-            print(f"mpv: {msg.get('prefix')}: {self.detail}", flush=True)
+            print(f"mpv: {time.strftime('%H:%M:%S')} {msg.get('prefix')}: {self.detail}", flush=True)
 
     def _over(self, now):
         ended, self.ended = self.ended, None

@@ -586,7 +586,7 @@ function drawHandheld() {
   if (menu) hints = [["A", "Choose"], ["B", "Back"]];
 
   if (playing) {
-    hints = [["A", "Pause"], ["X", "Stop"], ["L1/R1", "Track"], ["D-pad", "Skip"], ["L2/R2", "Visual"], ["R3", "Heart"], ["SELECT", "Menu"]];
+    hints = [["A", "Pause"], ["D-pad", "Skip"], ["Y", "Full screen"], ["L2", "Visual"], ["R2", "Favorite"], ["R3", "Repeat"], ["SELECT", "Menu"]];
     cover(24, 50, 231, "#27486b", "#f08a5d", r);
     [["Glass Hours", 64, 24, c.text], ["Nina Vale", 93, 17, c.soft], ["Harbour Lights", 116, 15, c.soft], ["Playing", 140, 17, c.accent], ["FLAC  912 kbps  44.1 kHz", 162, 13, c.soft]]
       .forEach(([line, y, size, color]) => text(line, 448, y, size, color, "center"));

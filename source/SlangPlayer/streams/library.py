@@ -232,8 +232,8 @@ class Store:
     """Saved streams, playlists and settings, kept in the app's data folder."""
 
     DEFAULTS = {"shuffle": False, "repeat": "off", "screen_off": 2, "folder": None, "theme": "Snake",
-                "backdrop": "theme", "blur": 4, "fade": 70, "theme_blur": 0, "visual": "bars", "eq": {}, "presets": [],
-                "snake": {}}
+                "backdrop": "theme", "blur": 4, "fade": 70, "theme_blur": 0, "visual": "bars", "cover": "theme",
+                "eq": {}, "presets": [], "snake": {}}
 
     def __init__(self, folder):
         self.path = os.path.join(folder, "streams.json")

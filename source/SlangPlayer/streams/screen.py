@@ -13,7 +13,7 @@ from .visual_view import VisualView
 TOP, ROW, SHOWN = 44, 36, 9         # where lists begin, how high a line is, and how many of them fit
 HIGH = {24: 32, 17: 25, 15: 22, 13: 19}     # of a line of text in the player
 # What is left out first if there is no room for all hints, as with the wide letters of the hidden looks.
-SPARE = ["L1/R1 Cursor", "A Type", "D-pad Level", "X Reset", "L2 Visual"]
+SPARE = ["L1/R1 Cursor", "A Type", "D-pad Level", "X Reset", "L2 Visual", "D-pad Skip"]
 STATES = {"stopped": "Finished", "connecting": "Connecting…", "reconnecting": "Reconnecting…",
           "buffering": "Buffering…", "playing": "Playing", "paused": "Paused"}
 
@@ -46,7 +46,8 @@ class Screen:
                 self.page(app.page)
             elif app.menu:
                 self.menu(app.menu)
-            self.hints(self.help())
+            if not app.bare or app.keyboard or app.page or app.menu or app.full:
+                self.hints(self.help())
             if app.message:
                 self.message(app.message)
         self.g.end()
@@ -61,6 +62,10 @@ class Screen:
                 self.results(app.keyboard.bottom)
         elif app.full:
             app.full.draw()
+        elif app.bare:
+            self.visual.draw(app.store.settings["visual"], 0, 0, G.W, G.H)
+            if app.engine.state == "error" or app.streaming and app.engine.state in ("connecting", "reconnecting"):
+                g.text(self.status(), 320, 440, 17, G.WARN if app.engine.state == "error" else G.ACCENT, "centre", 600)
         else:
             self.header()
             if app.in_player:
@@ -72,7 +77,8 @@ class Screen:
     def behind(self):
         """What is on the screen now, out of focus, for behind the game."""
         self.under()
-        self.hints(self.help())
+        if not self.app.bare:
+            self.hints(self.help())
         return self.g.snapshot(4)
 
     # -- what the buttons do -----------------------------------------------
@@ -93,7 +99,7 @@ class Screen:
             act = "A Retry" if app.engine.state == "error" else "A Pause" if app.sounding else "A Play"
             skip = ["D-pad Skip"] if app.engine.duration else []
             again = ["R3 Repeat"] if app.current()["local"] else []
-            return [act, *skip, "L2 Visual", "R2 Heart", *again, "SELECT Menu"]
+            return [act, *skip, "Y Full screen", "L2 Visual", "R2 Favorite", *again, "SELECT Menu"]
         level = app.level
         act = ["A Play" if level.plays else "A Open"] if len(level) else []     # an empty list says itself what A does
         first = ["B Back", "X Type"] if app.searching else ["X Search"] if app.tab is app.songs else ["X Add"]
@@ -137,6 +143,9 @@ class Screen:
         if app.streaming and app.wifi is not None:
             g.wifi(x - 22, 11, app.wifi)
             x -= 34
+        if app.headphones:
+            g.bluetooth(x - 16, 9)
+            x -= 28
         return x - g.text(time.strftime("%H:%M"), x, 19, 15, G.SOFT, "right") - 14
 
     def snake(self, x, y):

@@ -92,6 +92,10 @@ class Gfx:
         self._move = bind(sdl, "SDL_RenderSetViewport", I, P, C.POINTER(Rect))
         self._present = bind(sdl, "SDL_RenderPresent", None, P)
         self._clear = bind(sdl, "SDL_RenderClear", I, P)
+        self._on_picture = bind(sdl, "SDL_CreateSoftwareRenderer", P, P)
+        self._update = bind(sdl, "SDL_UpdateTexture", I, P, P, P, I)
+        self._new_texture = bind(sdl, "SDL_CreateTexture", P, P, C.c_uint32, I, I, I)
+        bind(sdl, "SDL_DestroyRenderer", None, P)
         self._read = bind(sdl, "SDL_RenderReadPixels", I, P, P, C.c_uint32, P, I)
         self._to_texture = bind(sdl, "SDL_CreateTextureFromSurface", P, P, P)
         self._query = bind(sdl, "SDL_QueryTexture", I, P, P, P, C.POINTER(I), C.POINTER(I))
@@ -133,6 +137,7 @@ class Gfx:
         self.masks = {}
         self.colored = {}           # the color that a mask was last drawn in
         self.back, self.dim = None, 0
+        self.small = None           # what lines in large dots are drawn on, or False if there is no such thing
         self._buffer = C.create_string_buffer(128)
         self.signs = Signs(self)
 
@@ -257,6 +262,45 @@ class Gfx:
             self._lines(self.r, path, len(path) // 2)
         self._move(self.r, None)
 
+    def dotted(self, lines, x, y, columns, rows, dot):
+        """Draws lines, each (path, color), in large dots. They are drawn on a small picture, where a path counts in
+        dots, and that is then shown larger. Returns False if this SDL cannot do it."""
+        if self.small and self.small[0] != (columns, rows):
+            _size, r, picture, texture = self.small
+            self.sdl.SDL_DestroyRenderer(r)
+            self.pictures.discard(picture)
+            self.forget(texture)
+            self.small = None
+        if self.small is None:
+            self.small = self._small(columns, rows)
+        if not self.small:
+            return False
+        _size, r, picture, texture = self.small
+        self._color(r, 0, 0, 0, 0)
+        self._clear(r)
+        for path, color in lines:
+            self._color(r, *color)
+            self._lines(r, path, len(path) // 2)
+        self._present(r)
+        seen = Surface.from_address(picture)
+        self._update(texture, None, seen.pixels, seen.pitch)
+        self._copy(self.r, texture, None, C.byref(Rect(x, y, columns * dot, rows * dot)))
+        return True
+
+    def _small(self, columns, rows):
+        picture = self.pictures.blank(columns, rows)
+        r = self._on_picture(picture) if picture else None
+        self._hint(b"SDL_RENDER_SCALE_QUALITY", b"0")
+        texture = self._new_texture(self.r, ARGB, 1, columns, rows) if r else None
+        if texture:
+            self._blend_texture(texture, 1)
+            return (columns, rows), r, picture, texture
+        print(f"no small picture for large dots: {self._error()}", flush=True)
+        if r:
+            self.sdl.SDL_DestroyRenderer(r)
+        self.pictures.discard(picture)
+        return False
+
     def panel(self, x, y, w, h, round=0):
         self.box(x, y, w, h, PANEL, round)
 
@@ -314,6 +358,24 @@ class Gfx:
             self.shape(f"wifi {n}", x, y, 22, 17, TEXT if n <= level else faint, part)
         if not level:
             self.shape("wifi off", x, y, 22, 17, WARN, lambda px, py: abs((px - 3) - (py - 1)) < 1.6 and 1 <= py <= 16)
+
+    def bluetooth(self, x, y):
+        """The Bluetooth sign with a dot at each side, for connected, 16 wide and 20 high. muOS has the same one."""
+        if self.look != "smooth":
+            self.signs.bluetooth(x + 1, y - 1, TEXT)
+            return
+        points = [(1.7, 5.6), (14.3, 14.4), (8, 18.8), (8, 1.2), (14.3, 5.6), (1.7, 14.4)]
+
+        def inside(px, py):
+            if math.hypot(abs(px - 8) - 6.3, py - 10) <= 1.6:
+                return True
+            for (ax, ay), (bx, by) in zip(points, points[1:]):
+                dx, dy = bx - ax, by - ay
+                part = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+                if math.hypot(px - ax - part * dx, py - ay - part * dy) <= 1.13:
+                    return True
+            return False
+        self.shape("bluetooth", x, y, 16, 20, TEXT, inside)
 
     # -- pictures ----------------------------------------------------------
 

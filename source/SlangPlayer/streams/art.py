@@ -11,6 +11,8 @@ NAMES = ["cover", "folder", "front", "album", "albumart", "artwork"]
 SMALL, STRIP, LARGE = 32, 56, 231   # the sizes of album art in lists, below them, and in the player
 ROUND = {SMALL: 6, STRIP: 8, LARGE: 16}     # how round their corners are at most
 DOT = {SMALL: 2, STRIP: 2, LARGE: 3}        # how large a dot is in the looks of old machines
+# How album art can be drawn, with the names in the menu. The last two are the looks of old machines.
+COVERS = {"theme": "From theme", "full": "Full picture", "dots": "Dot matrix", "arcade": "Pixels"}
 KEEP = {LARGE: 8, "wide": 3}        # how many large pictures are held in memory
 KEEP_SMALL = 200
 WAITING = 16                        # requests that may queue up while scrolling
@@ -56,10 +58,11 @@ def find(path):
 
 
 class Art:
-    def __init__(self, gfx):
+    def __init__(self, gfx, cover="theme"):
         self.g = gfx
+        self.cover = cover          # one of COVERS
         self.ready = collections.OrderedDict()      # what _key() gives -> texture or None
-        self.last = {}              # what steady() showed last, for each kind of picture
+        self.last = {}              # the key of what steady() showed last, for each kind of picture
         self.wanted = []
         self.finished = collections.deque()
         self.lock = threading.Condition()
@@ -69,14 +72,17 @@ class Art:
         if self.running:
             self.thread.start()
 
-    @staticmethod
-    def _key(path, size):
-        """Album art has the round corners of the theme, or its large dots."""
+    def _key(self, path, size):
+        """Album art has the round corners of the theme, or large dots."""
         if isinstance(size, tuple):
             return path, size, None
-        if G.LOOK == "smooth":
+        look = self.cover if self.cover in ("dots", "arcade") else "smooth" if self.cover == "full" else G.LOOK
+        if look == "smooth":
             return path, size, min(G.CORNERS, ROUND[size])
-        return path, size, (G.LOOK, G.TEXT[:3] if G.LOOK == "dots" else None)
+        if look == "arcade":
+            return path, size, (look, None, None)
+        # That look has dark dots on whatever is behind them. Other themes have pictures there, and often light text.
+        return path, size, (look, G.TEXT[:3], None if G.LOOK == "dots" else G.BG[:3])
 
     def get(self, path, size):
         """The picture as a texture, or None while it loads or if there is none.
@@ -106,9 +112,10 @@ class Art:
             return None
         picture = self.get(path, size)
         if picture or self.known(path, size):
-            self.last[kind] = path, size
-        elif kind in self.last:
-            picture = self.get(*self.last[kind])
+            self.last[kind] = self._key(path, size)
+        elif self.last.get(kind) in self.ready:
+            self.ready.move_to_end(self.last[kind])
+            picture = self.ready[self.last[kind]]
         return picture
 
     def _work(self):

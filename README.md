@@ -7,7 +7,7 @@
 
 A small audio player for Anbernic handhelds running muOS (MustardOS). It plays web streams from addresses you enter, and music files on the SD cards, with a music library, playlists, favorites, an equalizer, visuals, album art and themes. It is designed for the RG35XX Pro and its 640x480 screen.
 
-Current version: 0.4.2. There is also [SlangPlayer for Android](https://github.com/SYZYGY92/SlangPlayer-for-Android), which looks and works much the same.
+Current version: 0.4.7. There is also [SlangPlayer for Android](https://github.com/SYZYGY92/SlangPlayer-for-Android), which looks and works much the same.
 
 ## What it plays
 
@@ -19,7 +19,7 @@ It uses the mpv player that comes with muOS.
 
 ## Installing
 
-1. Download `SlangPlayer_0.4.2.muxapp` from the [Releases page](https://github.com/SYZYGY92/SlangPlayer/releases) and copy it into the `ARCHIVE` folder on the SD card.
+1. Download `SlangPlayer_0.4.7.muxapp` from the [Releases page](https://github.com/SYZYGY92/SlangPlayer/releases) and copy it into the `ARCHIVE` folder on the SD card.
 2. Install it from Archive Manager on the handheld.
 3. Open SlangPlayer from Applications.
 
@@ -74,6 +74,15 @@ Under Library, open Playlists and choose "New playlist" in the menu. After you n
 
 The app shows the picture stored in a music file. If there is none, it looks in the same folder for a picture named `cover`, `folder`, `front`, `album`, `albumart` or `artwork`, or for a single picture with any name. JPEG, PNG and WebP work.
 
+"Album art" in the menu changes how it looks:
+
+- **From theme:** as the theme has it
+- **Full picture:** the picture itself, in all its colors
+- **Dot matrix:** large dots in the colors of the theme's text and background, like the screen of an old handheld
+- **Pixels:** large dots in a few colors, like an old arcade machine
+
+This is only how it is shown. The files stay as they are.
+
 ## Shuffle and repeat
 
 These are for songs only, as stations play without an end. On the playing screen, the twin snakes stand for shuffle, and the snake that eats its tail for repeat. They are lit while they are on. A 1 inside the snake means that one song repeats. Pressing the left stick turns shuffle on or off, and pressing the right stick changes repeat: all, one or off.
@@ -82,7 +91,12 @@ Going right back to a song within 10 seconds returns to the place where you were
 
 ## Visuals
 
-L2 changes what moves while something plays: 10 or 31 bands, a level meter with a decibel scale, a waveform, an oscilloscope, or nothing. The oscilloscope bends the sound into an oval ring, with the left and the right side in two colors.
+L2 changes what moves while something plays: 10 or 31 bands, a level meter with a decibel scale, a waveform, two oscilloscopes, or nothing.
+
+- **Oscilloscope:** a ring that opens out of the middle as the music gets louder, with the left and the right side in two colors. In silence there is nothing.
+- **Oscilloscope XY:** two lines that mirror each other. The sound moves them across, and the difference between left and right moves them up and down, so a mono recording is a flat line.
+
+Y shows only the visual, on the whole screen and without the text, the cover and the bars around it. All other buttons do what they do on the playing screen, SELECT still opens the menu, and B or Y goes back. "Full screen" in the menu does the same.
 
 ## Equalizer
 
@@ -99,6 +113,10 @@ Choose Equalizer in the menu. It has a preamp and 10 bands, and each band has it
 | A | Presets, where you can also save your own |
 
 If raised bands could distort loud music, the page says so. "Lower the preamp" among the presets takes care of it.
+
+## Bluetooth headphones
+
+While Bluetooth headphones or a Bluetooth speaker are connected, the Bluetooth sign is at the top of the screen, next to the clock. Pair and connect them in the settings of muOS. Headphones with a cable are not shown.
 
 ## Background
 
@@ -141,9 +159,9 @@ In the Theme list, X deletes a theme you added or made. Importing a theme with t
 |---|---|---|
 | D-pad or left stick | Up and down move, left and right switch tabs | Left and right skip 10 seconds, up and down skip 1 minute |
 | A | Play or open | Pause |
-| B | Back, or up a folder | Back to the list |
+| B | Back, or up a folder | Back to the list, or out of the full screen |
 | X | Streams: add. Library: search. Files: add folder to Library | Stop, and clear the song and its cover |
-| Y | Show what is playing | Back to the list |
+| Y | Show what is playing | Only the visual, on the whole screen |
 | L1, R1 | Switch between Streams, Library and Files | Previous and next |
 | L2 | Page up | Next visual |
 | R2 | Page down | Add to Favorites, or take out |
@@ -154,9 +172,9 @@ In the Theme list, X deletes a theme you added or made. Importing a theme with t
 | SELECT | Menu | Menu |
 | MENU | Quit | Quit |
 
-The menu begins with what can be done with the selected line, or with what is playing. After that come shuffle, repeat, search, equalizer, visual, theme, background, sleep timer and screen settings. "Stop and clear" is there too while a song is on the screen. About is at the end of it. The bottom of the screen shows what the main buttons do.
+The menu begins with what can be done with the selected line, or with what is playing. After that come shuffle, repeat, search, equalizer, visual, full screen, theme, background, album art, sleep timer and screen settings. "Stop and clear" is there too while a song is on the screen. About is at the end of it. The bottom of the screen shows what the main buttons do.
 
-While sound plays, the screen turns off after 2 minutes to save the battery. Any button except volume lights it again. The time can be changed in the menu.
+While sound plays, the screen turns off after 2 minutes to save the battery. Any button except volume lights it again. The time can be changed in the menu. While only the visual is on the screen, it stays on.
 
 ## Known limits
 

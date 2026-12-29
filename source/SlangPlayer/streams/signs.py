@@ -17,10 +17,10 @@ DOTS = {name: rows.split() for name, rows in {
     "snake": "...........####... .########.##.###.. .###############o. ............####.o .................. "
              ".###########...... .#############.... ............####.. .............###.. ..oo.#########.... "
              "oooo.#######...... ..oo.............. ..................",
-    "heart": "..ooo...###.. .ooooo.#####. oooooo.##..## oooooo.###.## oooooo.#.#.## .ooooo.###.## "
-             "..oooo..o.##. ...ooo.o.##.. ....oo..##... .....o.##....",
-    "empty heart": "..ooo...###.. .o...o.#####. o....o.##..## o....o.###.## o....o.#.#.## .o...o.###.## "
-                   "..o..o..o.##. ...o.o.o.##.. ....oo..##... .....o.##....",
+    "heart": "..ooo...###.. .ooooo.#####. oooooo.##..## oooooo.###.## oooooo.#.#.## oooooo.###.## "
+             ".ooooo..o.##. ..oooo.o.##.. ...ooo..##... ....oo.##.... .....o.#.....",
+    "empty heart": "..ooo...###.. .o...o.#####. o....o.##..## o....o.###.## o....o.#.#.## o....o.###.## "
+                   ".o...o..o.##. ..o..o.o.##.. ...o.o..##... ....oo.##.... .....o.#.....",
     "twins": "...........####.. ##.........##.##. ####......######o ..####...######.. ....###.##....... "
              ".....##.#........ ......#.##....... .....#.##........ ....##.###....... ..####...######.. "
              "####......######o ##.........##.##. ...........####..",
@@ -32,6 +32,7 @@ DOTS = {name: rows.split() for name, rows in {
                 ".###.........###. ..#############.. ....#########....",
     # The digits tell how good the signal must be for a dot to be lit.
     "wifi": "..4444444.. .4.......4. 4..33333..4 ..3.....3.. ....222.... ...2...2... .....1..... .....1.....",
+    "bluetooth": "...#... ...##.. ...#.#. .#.#.#. ..###.. #..#..# ..###.. .#.#.#. ...#.#. ...##.. ...#...",
 }.items()}
 
 
@@ -120,10 +121,19 @@ class Signs:
 
     def wifi(self, x, y, level, on, off):
         """In large dots: the ones for up to this level, from 0 to 4, are lit."""
-        rows = DOTS["wifi"]
-        for name, wanted, color in (("wifi on", "1234"[:level], on), ("wifi off", "1234"[level:], off)):
+        self._small("wifi", x, y, ("1234"[:level], on), ("1234"[level:], off))
+
+    def bluetooth(self, x, y, color):
+        """In large dots, 14 wide and 22 high."""
+        self._small("bluetooth", x, y, ("#", color))
+
+    def _small(self, name, x, y, *layers):
+        """A sign for the bar at the top. Each layer has the letters that are drawn, and their color."""
+        rows = DOTS[name]
+        w, h = len(rows[0]) * 2, len(rows) * 2
+        for wanted, color in layers:
             if wanted:
-                key = (name, level)
+                key = (name, wanted)
                 if key not in self.made:
-                    self.made[key] = self.g.mask(len(rows[0]) * 2, len(rows) * 2, in_dots(rows, 2, 0, wanted))
-                self.g.stamp(self.made[key], x, y, len(rows[0]) * 2, len(rows) * 2, color)
+                    self.made[key] = self.g.mask(w, h, in_dots(rows, 2, 0, wanted))
+                self.g.stamp(self.made[key], x, y, w, h, color)

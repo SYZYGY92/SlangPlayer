@@ -60,7 +60,7 @@ def about(app):
         ("item", "A plays or opens, B goes back, and Y shows what is playing."),
         ("item", "X adds a stream or folder, searches the Library, and stops what is playing."),
         ("item", "L1 and R1 switch tabs, or tracks while playing. L2 and R2 move a page in lists."),
-        ("item", "While something plays, L2 changes the visual, and R2 is the heart, for favorites."),
+        ("item", "While something plays, Y shows only the visual, L2 changes it, and R2 is for favorites."),
         ("item", "START pauses. Holding it for a second stops and clears. SELECT opens the menu."),
         ("item", "While a song plays, pressing the left stick is for shuffle, and pressing the right one for repeat."),
         ("title", "Your own themes"),

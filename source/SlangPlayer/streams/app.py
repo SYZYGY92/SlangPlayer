@@ -6,7 +6,7 @@ import time
 
 from . import VERSION
 from .about import Page, about
-from .art import Art
+from .art import COVERS, Art
 from .cards import Cards, Search
 from .eq_page import EqPage
 from .game_page import GamePage
@@ -34,7 +34,7 @@ class App:
     def __init__(self, gfx, engine, system, data, make_pad):
         self.g, self.engine, self.system = gfx, engine, system
         self.store = Store(data)
-        self.art = Art(gfx)
+        self.art = Art(gfx, self.store.settings["cover"])
         self.visual = Visual()
         self.index = Index(data)
 
@@ -43,6 +43,7 @@ class App:
         self.bad_files = 0
         self.left = None            # the last step to another track: its direction, the time in the track, and when
         self.in_player = self.searching = False
+        self.wide = False           # the player shows only the visual, on the whole screen
         # What lies over the lists and the player. Whichever comes first here gets the buttons.
         self.keyboard = self.page = self.menu = self.game = self.full = None
         self.message, self.message_until = "", 0.0
@@ -62,6 +63,7 @@ class App:
 
         self.battery, self.battery_at = system.battery(), 0.0
         self.wifi, self.wifi_at = None, 0.0
+        self.headphones = system.headphones
         self.minute, self.counted = None, 0
 
         self.looks = Looks(self, data)
@@ -91,6 +93,11 @@ class App:
         return bool(track) and not track["local"]
 
     @property
+    def bare(self):
+        """Only the visual is on the screen, and what was opened over it."""
+        return self.in_player and self.wide
+
+    @property
     def sounding(self):
         """Something plays, or is about to, so that the button beside it is for pausing."""
         return bool(self.engine.track) and not self.engine.paused and self.engine.state != "error"
@@ -104,7 +111,7 @@ class App:
         """Play one of these tracks, and go on with those after it."""
         self.queue, self.bad_files = list(tracks), 0
         self.arrange(at)
-        self.menu, self.in_player = None, True
+        self.menu, self.in_player, self.wide = None, True, False
         self.play_current()
 
     def play_shuffled(self, songs):
@@ -214,7 +221,19 @@ class App:
         self.save()
 
     def next_visual(self):
-        self.store.settings["visual"] = following(list(KINDS), self.store.settings["visual"])
+        """The next one. With nothing else on the screen, that is never none."""
+        kinds = [kind for kind in KINDS if kind != "off" or not self.bare]
+        self.store.settings["visual"] = following(kinds, self.store.settings["visual"])
+        self.save(soon=True)
+
+    def set_wide(self, on):
+        """Show nothing but the visual, or the player again."""
+        self.wide = on
+        if on and self.store.settings["visual"] == "off":
+            self.next_visual()
+
+    def next_cover(self):
+        self.art.cover = self.store.settings["cover"] = following(list(COVERS), self.store.settings["cover"])
         self.save(soon=True)
 
     # -- lists -------------------------------------------------------------
@@ -366,9 +385,12 @@ class App:
             modes.append(Item("Search", self.ask_search))
         modes.append(Item("Equalizer", self.open_eq, (eq["name"] or "On") if eq["on"] else "Off"))
         if self.in_player:
-            modes.append(Item("Visual", again(self.next_visual), KINDS.get(s["visual"], "Off")))
+            modes += [Item("Visual", again(self.next_visual), KINDS.get(s["visual"], "Off")),
+                      Item("Full screen", lambda: (self.close_menu(), self.set_wide(not self.wide)),
+                           "On" if self.wide else "Off")]
         modes += [Item("Theme", self.looks.open_themes, self.looks.theme["name"]),
-                  Item("Background", self.looks.open_background, BACKDROPS.get(s["backdrop"], "From theme"))]
+                  Item("Background", self.looks.open_background, BACKDROPS.get(s["backdrop"], "From theme")),
+                  Item("Album art", again(self.next_cover), COVERS.get(s["cover"], "From theme"))]
         screen = [Item("Sleep timer", again(self.set_sleep),
                        f"{self.sleep_minutes} min" if self.sleep_minutes else "Off"),
                   Item("Screen off while playing", again(self.set_screen_off),
@@ -521,7 +543,9 @@ class App:
         track = self.current()
         if name == "A":
             self.toggle()
-        elif name in ("B", "Y"):
+        elif name == "Y" or name == "B" and self.wide:
+            self.set_wide(not self.wide)
+        elif name == "B":
             self.in_player = False
         elif name == "X":
             self.stop()
@@ -546,7 +570,7 @@ class App:
             self.level.move(SHOWN if name == "R2" else -SHOWN)
         elif name == "Y":
             if self.queue:
-                self.in_player = True
+                self.in_player, self.wide = True, False
             else:
                 self.say("Nothing is playing")
         elif name == "X":
@@ -674,7 +698,7 @@ class App:
         if self.message and now >= self.message_until:
             self.message = ""
             self.dirty = True
-        self.visual.kind = self.store.settings["visual"]
+        self.visual.kind, self.visual.alone = self.store.settings["visual"], self.bare
         seen = self.in_player and not (self.dark or self.keyboard or self.page or self.game or self.full)
         if self.visual.want(seen and self.engine.state == "playing" and self.visual.kind != "off"):
             self.dirty = True
@@ -692,6 +716,9 @@ class App:
             self.stop()
             self.say("Sleep timer: stopped")
         wait = self.store.settings["screen_off"]
+        # Someone who opens the visual on the whole screen wants to watch it.
+        if self.bare:
+            self.touched = now
         if busy and wait and not self.dark and not self.keyboard and now - self.touched > wait * 60:
             self.go_dark()
 
@@ -725,6 +752,9 @@ class App:
             self.system.ask_wifi()
         if self.system.wifi != self.wifi:
             self.wifi = self.system.wifi
+            self.dirty = True
+        if self.system.headphones != self.headphones:
+            self.headphones = self.system.headphones
             self.dirty = True
 
     def learn_name(self):

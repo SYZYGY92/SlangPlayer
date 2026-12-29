@@ -98,6 +98,12 @@ def _smeared(rows, parts):
         yield (total >> 8 & mask).to_bytes(long * 2, "little")[::2]
 
 
+def brightness(color):
+    """From 0 to 255."""
+    r, g, b = color
+    return (r * 3 + g * 6 + b) // 10
+
+
 class Pictures:
     """A picture here is a surface of SDL. It is gone once a texture was made of it, or with discard(). All of this is
     safe on any thread."""
@@ -283,23 +289,39 @@ class Pictures:
                     for px, py in ((x, y), (w - 1 - x, y), (x, h - 1 - y), (w - 1 - x, h - 1 - y)):
                         dots[py * row + px * 4 + 3] = int(dots[py * row + px * 4 + 3] * max(0, seen))
 
-    def in_dots(self, raw, side, look, color):
-        """A square picture of few large dots: in the colors of old machines, or only in that of the text."""
+    def in_dots(self, raw, side, look, color, behind=None):
+        """A square picture of few large dots: in the colors of old machines, or only in that of the text. Then there is
+        nothing between the dark dots, or the color behind."""
         picture = self.decode(raw, side, side)
         if picture:
             dots, row = self.dots(picture)
+            if look == "dots":
+                dark, light = bytes((*color[::-1], 255)), bytes((*(behind or color)[::-1], 255 if behind else 0))
+                if behind and brightness(color) > brightness(behind):
+                    dark, light = light, dark
+            low, span = self._contrast(dots, row, side) if behind else (0, 255)
             for y in range(side):
                 for x in range(side):
                     at, shade = y * row + x * 4, SHADES[y % 4 * 4 + x % 4]
                     b, g, r, solid = dots[at:at + 4]
                     if look == "dots":
-                        lit = (r * 3 + g * 6 + b) // 10 < shade * 14 + 24
-                        dots[at:at + 4] = bytes((color[2], color[1], color[0], 255 if lit else 0))
+                        seen = (brightness((r, g, b)) - low) * 255 // span
+                        dots[at:at + 4] = dark if seen < shade * 14 + 24 else light
                     else:
                         dots[at:at + 4] = bytes((
                             (b * 3 + shade * 16) // 255 * 85, (g * 7 + shade * 16) // 255 * 255 // 7,
                             (r * 7 + shade * 16) // 255 * 255 // 7, solid))
         return picture
+
+    @staticmethod
+    def _contrast(dots, row, side):
+        """The darkest shade of a picture and how many there are up to its brightest, but for a few dots. With only two
+        colors, little would be seen of a dark cover. One that is nearly plain stays so."""
+        shades = sorted(brightness(dots[y * row + x * 4:y * row + x * 4 + 3][::-1])
+                        for y in range(side) for x in range(side))
+        few = len(shades) // 33
+        low, high = shades[few], shades[-1 - few]
+        return (low, high - low) if high - low >= 60 else (0, 255)
 
     # -- files -------------------------------------------------------------
 

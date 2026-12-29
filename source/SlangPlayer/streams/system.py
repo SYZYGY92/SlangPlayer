@@ -1,4 +1,4 @@
-"""Battery and Wi-Fi levels, screen light and staying awake."""
+"""Battery and Wi-Fi levels, headphones, screen light and staying awake."""
 
 import glob
 import os
@@ -6,6 +6,8 @@ import re
 import subprocess
 import threading
 import time
+
+from .headphones import Headphones
 
 
 def _text(folder, name):
@@ -40,6 +42,19 @@ def wifi_level(report, table):
     return None
 
 
+def wifi_words(level, report, routes, names):
+    """What the log says about the network. It names no network and no address, as people share their log."""
+    band = re.search(r"freq:\s*(\d+)", report)
+    parts = ["state unknown" if level is None else "connected" if level else "not connected"]
+    if band and level:
+        parts.append("2.4 GHz" if int(band[1]) < 3000 else "5 GHz")
+    if not re.search(r"^\S+\s+0{8}\s", routes, re.M):
+        parts.append("no way to the internet")
+    if not re.search(r"^\s*nameserver\s+\S", names, re.M):
+        parts.append("no name server")
+    return ", ".join(parts)
+
+
 class System:
     def __init__(self, app_dir, run_dir):
         self.scripts = os.path.join(app_dir, "system")
@@ -47,7 +62,9 @@ class System:
         self.owner = os.environ.get("STREAMS_OWNER", str(os.getpid()))
         self.awake = False
         self.wifi = None            # the latest level, for the screen
+        self.wifi_said = ""         # what the log last said about it
         self.asking = None
+        self.bluetooth = Headphones().start()
         self.power_signs = ""       # what the log last said about the charger
         self.motor = None           # where to turn it on, with what, and with what it goes off again
 
@@ -73,6 +90,11 @@ class System:
             print(f"power: {signs}", flush=True)
         return percent, plugged
 
+    @property
+    def headphones(self):
+        """Whether Bluetooth headphones are connected."""
+        return self.bluetooth.on
+
     def ask_wifi(self):
         """Measure the signal on a thread, because the tool can take a moment."""
         if not self.asking or not self.asking.is_alive():
@@ -89,6 +111,11 @@ class System:
         except (OSError, subprocess.SubprocessError, ValueError):
             report = ""
         self.wifi = wifi_level(report, _text("/proc/net", "wireless"))
+        words = wifi_words(self.wifi, report, _text("/proc/net", "route"), _text("/etc", "resolv.conf"))
+        if words != self.wifi_said:
+            self.wifi_said = words
+            print(f"wifi: {time.strftime('%H:%M:%S')} {words}" + (f", signal {self.wifi}%" if self.wifi else ""),
+                  flush=True)
 
     def buzz(self, seconds, muos="/opt/muos/device/config/board"):
         """Let the motor run for a moment as muOS itself does it, if this device has one."""
